@@ -1,6 +1,9 @@
 name: Build and release Lite theme
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Lite-theme.json']
 permissions:
   contents: write
 jobs:
