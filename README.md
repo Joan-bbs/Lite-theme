@@ -31,7 +31,7 @@ npm run test
 npm run build
 ```
 
-构建产物位于 `dist`。主题识别文件见 `Lite-theme.json`。仓库：https://github.com/nuomiiiii/Lite-theme
+构建产物位于 `dist`。主题识别文件见 `Lite-theme.json`。仓库：https://github.com/Joan-bbs/Lite-theme
 
 ## 许可
 

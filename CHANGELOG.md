@@ -32,7 +32,7 @@
 
 ### 服务器详情
 
-- 节点离线后，实时流量不再显示绿色「实时更新」和离线前的网速。根据 by @IShinji in https://github.com/nuomiiiii/Lite-theme/pull/3 进行修改。
+- 节点离线后，实时流量不再显示绿色「实时更新」和离线前的网速。根据 by @IShinji in https://github.com/Joan-bbs/Lite-theme/pull/3 进行修改。
 
 ### 安装及更新
 
@@ -80,7 +80,7 @@
 
 ### 网络监测
 
-- 探测延迟图区分丢包和无记录：底部圆点表示丢包，灰色背景表示该时段没有记录。探测节点表新增「采样完整度」。根据 by @IShinji in https://github.com/nuomiiiii/Lite-theme/pull/1 进行修改。
+- 探测延迟图区分丢包和无记录：底部圆点表示丢包，灰色背景表示该时段没有记录。探测节点表新增「采样完整度」。根据 by @IShinji in https://github.com/Joan-bbs/Lite-theme/pull/1 进行修改。
 - 延迟显示到小数点后两位，部分丢包不再抬高延迟。
 
 ### 安装及更新

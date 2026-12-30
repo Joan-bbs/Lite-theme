@@ -22,7 +22,7 @@ test("publishes the independent Lite-Theme identity", () => {
   assert.equal(manifest.short, "lite-theme")
   assert.equal(manifest.version, "1.3.0")
   assert.equal(manifest.author, "Nomi")
-  assert.equal(manifest.url, "https://github.com/nuomiiiii/Lite-theme")
+  assert.equal(manifest.url, "https://github.com/Joan-bbs/Lite-theme")
   assert.equal(manifest.preview, "preview.png")
   assert.equal(manifest.upstream, undefined)
 })
