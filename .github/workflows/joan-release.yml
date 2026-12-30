@@ -1,0 +1,28 @@
+name: Build and release Lite theme
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/joan-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          npm ci
+          npm run build
+          zip -qr Lite-theme.zip dist preview.png Lite-theme.json
+          unzip -tq Lite-theme.zip
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=v$(node -p "require('./Lite-theme.json').version")
+          gh release create "$tag" Lite-theme.zip --target "$GITHUB_SHA" --title "Lite-theme $tag" --notes "Joan-bbs/Lite-theme · $GITHUB_SHA"
