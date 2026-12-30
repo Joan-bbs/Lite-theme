@@ -1,0 +1,45 @@
+name: Configure Joan-bbs sources
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/configure-fork.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  configure:
+    if: github.repository_owner == 'Joan-bbs'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure source and distribution URLs
+        shell: python
+        run: |
+          import re,subprocess,pathlib
+          for name in subprocess.check_output(['git','ls-files','-z']).decode().strip('\0').split('\0'):
+              p=pathlib.Path(name)
+              if name.startswith('.github/workflows/') or p.name.upper().startswith(('LICENSE','NOTICE','COPYING')) or not p.is_file() or p.is_symlink(): continue
+              try: src=p.read_bytes().decode()
+              except UnicodeDecodeError: continue
+              if '\0' in src: continue
+              s=re.sub(r'https://nuomiiiii.github.io/Lite-document/?([a-zA-Z0-9_./-]*)',lambda m:'https://github.com/Joan-bbs/Lite-document'+('/blob/main/'+m[1].removesuffix('.html')+'.md' if m[1] else ''),src)
+              s=re.sub('ghcr.io/nuomiiiii/', 'ghcr.io/joan-bbs/',s,flags=re.I)
+              s=re.sub(r'nuomiiiii(?=(?:/|%2F)lite(?!-plus))','Joan-bbs',s,flags=re.I)
+              if name.lower()=='readme.md':
+                  s=re.sub(r'(?ms)^## 赞助商\s.*?(?=^## |\Z)','',s)
+                  s=re.sub(r'(?m)^.*t\.me/komari_lite.*\n','',s)
+              if p.name=='Lite-theme.json':
+                  s=s.replace('Lite 官方公共大屏','Lite 公共大屏').replace('"author": "Nomi"','"author": "Nomi / Joan-bbs"')
+              s=s.replace('https://t.me/komari_lite','https://github.com/Joan-bbs/Lite')
+              if s!=src: p.write_bytes(s.encode())
+          subprocess.run(['git','grep','-inIE','nuomiiiii|ppflight|komari_lite|t.me/komari|github.com/komari-monitor','--',':!.github/workflows/*'],stdout=open('/tmp/review','w'))
+          for line in open('/tmp/review'): print('CHECK',line[:165].strip())
+      - name: Commit fork configuration
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git diff --quiet; then
+            git commit -am 'Configure Joan-bbs source, update, installer and image paths'
+            git push origin HEAD:main
+          fi
+          git rev-parse HEAD
