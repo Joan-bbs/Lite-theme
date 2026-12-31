@@ -52,3 +52,14 @@ export function readDefaultProbeChartHours(): HistoryHours {
 export function readHomeProbeTaskOverrides(): Record<string, number[]> {
   return parseHomeProbeTaskOverrides(readWindowSetting("HomeProbeTasks"))
 }
+
+export function readRefreshSeconds(key: "LiveRefreshSeconds" | "ResourceRefreshSeconds" | "NetworkRefreshSeconds"): number {
+  const value = readWindowSetting(key)
+  const seconds = typeof value === "string" || typeof value === "number" ? Number(value) : NaN
+  if ([3, 5, 10, 15, 30, 60, 120, 300].includes(seconds)) return seconds
+  return key === "LiveRefreshSeconds" ? 3 : 5
+}
+
+export function pauseHiddenRefresh(): boolean {
+  return readThemeBoolean("PauseHiddenRefresh", true)
+}

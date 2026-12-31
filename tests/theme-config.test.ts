@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { parseHistoryHours } from "../src/lib/history-range.ts"
-import { readDefaultProbeChartHours, readHideEmptyProbeWindow, readHomeProbeTaskOverrides, readShowHomePacketLoss, readShowHomeReturnRoute, readShowMobileHomeOverview, readShowServerBandwidth, readShowServerRemainingValue, readThemeBoolean, serverBandwidthLabel, shouldShowHomeProbeWindow } from "../src/lib/theme-config.ts"
+import { historyRefetchMs, parseHistoryHours } from "../src/lib/history-range.ts"
+import { readRefreshSeconds, pauseHiddenRefresh, readDefaultProbeChartHours, readHideEmptyProbeWindow, readHomeProbeTaskOverrides, readShowHomePacketLoss, readShowHomeReturnRoute, readShowMobileHomeOverview, readShowServerBandwidth, readShowServerRemainingValue, readThemeBoolean, serverBandwidthLabel, shouldShowHomeProbeWindow } from "../src/lib/theme-config.ts"
 
 test("bandwidth display defaults off and ignores blank values", () => {
   assert.equal(readShowServerBandwidth(), false)
@@ -50,5 +50,32 @@ test("homepage probe overrides follow the theme window setting", () => {
     assert.deepEqual(readHomeProbeTaskOverrides(), { "uuid-1": [4, 1, 2] })
   } finally {
     Object.defineProperty(globalThis, "window", { configurable: true, value: previous, writable: true })
+  }
+})
+
+test("independent refresh settings, hidden tabs and long ranges", () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window")
+  const fake: Record<string, unknown> = {}
+  Object.defineProperty(globalThis, "window", { configurable: true, value: fake })
+  try {
+    assert.equal(readRefreshSeconds("LiveRefreshSeconds"), 3)
+    assert.equal(readRefreshSeconds("NetworkRefreshSeconds"), 5)
+    assert.equal(readRefreshSeconds("ResourceRefreshSeconds"), 5)
+    assert.equal(pauseHiddenRefresh(), true)
+    fake.LiveRefreshSeconds = "0"
+    fake.ResourceRefreshSeconds = "15"
+    fake.NetworkRefreshSeconds = 60
+    fake.PauseHiddenRefresh = "false"
+    assert.equal(pauseHiddenRefresh(), false)
+    assert.equal(readRefreshSeconds("LiveRefreshSeconds"), 3)
+    assert.equal(readRefreshSeconds("ResourceRefreshSeconds"), 15)
+    assert.equal(readRefreshSeconds("NetworkRefreshSeconds"), 60)
+    const hours = [1, 6, 12, 24, 72, 168, 720]
+    assert.deepEqual(hours.map(h => historyRefetchMs(h, 5, true)), [5000, 10000, 15000, 30000, 60000, 120000, 300000])
+    assert.equal(historyRefetchMs(6, 60, true), 60000)
+    assert.equal(historyRefetchMs(720, 5, false), 5000)
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "window", previous)
+    else Reflect.deleteProperty(globalThis, "window")
   }
 })

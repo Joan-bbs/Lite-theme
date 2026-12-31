@@ -33,8 +33,8 @@ export function probeHistoryMaxPoints(hours: number): number {
   return historyMaxPoints(hours)
 }
 
-export function historyRefetchMs(hours: number): number {
-  if (hours <= 24) return 30_000
-  if (hours <= 168) return 120_000
-  return 300_000
+export function historyRefetchMs(hours: number, seconds: number, smart: boolean): number {
+  const minimum = hours <= 1 ? 0 : hours <= 6 ? 10 : hours <= 12 ? 15 :
+    hours <= 24 ? 30 : hours <= 72 ? 60 : hours <= 168 ? 120 : 300
+  return 1000 * (smart ? Math.max(seconds, minimum) : seconds)
 }

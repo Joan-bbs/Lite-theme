@@ -1,3 +1,4 @@
+import { readRefreshSeconds, pauseHiddenRefresh } from "@/lib/theme-config"
 import { SharedClient } from "@/hooks/use-rpc2"
 import { isRpcAuthLossError } from "@/lib/rpc-auth"
 import { readLiveStatusCache, writeLiveStatusCache } from "@/lib/live-status-cache"
@@ -5,8 +6,6 @@ import { getLiteNodes, normalizeLiteServerStatus } from "@/lib/utils"
 import React, { useCallback, useEffect, useRef, useState } from "react"
 
 import { WebSocketContext, WebSocketContextType } from "./websocket-context"
-
-const STATUS_POLL_MS = 5000
 
 function liveStatusStorage(): Storage | null {
   try {
@@ -62,13 +61,15 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   useEffect(() => {
     activeRef.current = true
-    void updateData()
-
-    intervalIdRef.current = window.setInterval(() => {
-      void updateData()
-    }, STATUS_POLL_MS)
-
+    const pause = pauseHiddenRefresh()
+    const poll = () => {
+      if (!pause || !document.hidden) void updateData()
+    }
+    poll()
+    intervalIdRef.current = window.setInterval(poll, readRefreshSeconds("LiveRefreshSeconds") * 1000)
+    if (pause) document.addEventListener("visibilitychange", poll)
     return () => {
+      document.removeEventListener("visibilitychange", poll)
       stopPolling()
     }
   }, [stopPolling, updateData])

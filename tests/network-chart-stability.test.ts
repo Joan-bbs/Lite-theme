@@ -22,7 +22,7 @@ test("keeps the network chart canvas mounted during initial data loading", () =>
 
 test("prefetches monitor data on the detail page and only refetches while the network tab is visible", () => {
   assert.match(chartSource, /enabled:\s*true/)
-  assert.match(chartSource, /refetchOnWindowFocus:\s*false/)
+  assert.match(chartSource, /refetchOnWindowFocus:\s*show && pauseHiddenRefresh\(\) \? "always" : false/)
   assert.match(chartSource, /refetchInterval:\s*show\s*\?/)
   assert.doesNotMatch(chartSource, /enabled:\s*show/)
 })

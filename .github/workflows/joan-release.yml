@@ -18,6 +18,7 @@ jobs:
           node-version: 24
       - run: |
           npm ci
+          npm test
           npm run build
           zip -qr Lite-theme.zip dist preview.png Lite-theme.json
           unzip -tq Lite-theme.zip

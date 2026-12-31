@@ -1,3 +1,4 @@
+import { readRefreshSeconds, readThemeBoolean, pauseHiddenRefresh } from "@/lib/theme-config"
 import HistoryTimePills from "@/components/HistoryTimePills"
 import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { useWebSocketContext } from "@/hooks/use-websocket-context"
@@ -272,8 +273,9 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
     queryFn: () => fetchResourceHistory(server_id, hours, totals),
     enabled: show && !!server,
     placeholderData: keepPreviousData,
-    refetchOnWindowFocus: false,
-    refetchInterval: show ? historyRefetchMs(hours) : false,
+    refetchOnWindowFocus: show && pauseHiddenRefresh() ? "always" : false,
+    refetchIntervalInBackground: !pauseHiddenRefresh(),
+    refetchInterval: show ? historyRefetchMs(hours, readRefreshSeconds("ResourceRefreshSeconds"), readThemeBoolean("SmartHistoryRefresh", true)) : false,
     staleTime: 20_000,
   })
 

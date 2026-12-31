@@ -17,7 +17,7 @@ import { evaluateProbeRouteStatus, pickBestProbeTask } from "@/lib/probe-route"
 import { monitorNameForId, nextActiveCharts } from "@/lib/probe-chart-selection"
 import { MONITOR_STALE_TIME_MS, monitorQueryKey } from "@/lib/prefetch-monitor"
 import { monitorsFromHomeLatency } from "@/lib/ping-display"
-import { readDefaultProbeChartHours } from "@/lib/theme-config"
+import { readDefaultProbeChartHours, readRefreshSeconds, readThemeBoolean, pauseHiddenRefresh } from "@/lib/theme-config"
 import { cn, formatTime, parseLiteWebsocketMessage } from "@/lib/utils"
 import { formatClockTime, formatCompactTime, formatDelayAxisTick } from "@/lib/format"
 import {
@@ -222,8 +222,9 @@ export function NetworkChart({ server_id, show, initialMonitorId }: { server_id:
     queryFn: () => fetchMonitor(server_id, hours),
     placeholderData: (previous) => previous ?? homePlaceholder,
     enabled: true,
-    refetchOnWindowFocus: false,
-    refetchInterval: show ? historyRefetchMs(hours) : false,
+    refetchOnWindowFocus: show && pauseHiddenRefresh() ? "always" : false,
+    refetchIntervalInBackground: !pauseHiddenRefresh(),
+    refetchInterval: show ? historyRefetchMs(hours, readRefreshSeconds("NetworkRefreshSeconds"), readThemeBoolean("SmartHistoryRefresh", true)) : false,
     staleTime: MONITOR_STALE_TIME_MS,
   })
 
