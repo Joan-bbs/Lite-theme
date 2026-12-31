@@ -1,7 +1,7 @@
 {
   "name": "Lite-Theme",
   "short": "lite-theme",
-  "description": "Lite 公共大屏主题，使用与 Lite 管理后台一致的界面语言。",
+  "description": "Lite 公共大屏主题，支持资源和网络趋势实时查看。",
   "version": "1.3.4",
   "author": "Nomi / Joan-bbs",
   "url": "https://github.com/Joan-bbs/Lite-theme",

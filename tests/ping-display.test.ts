@@ -24,7 +24,9 @@ test("wires public ping task assignment even when metric series are empty", () =
   assert.match(liteApi, /mergeAssignedPingMonitors/)
   assert.match(pingDisplay, /monitorsFromHomeLatency/)
   assert.match(pingDisplay, /created_at: \[\]/)
-  assert.match(liteApi, /if \(!monitors\.some\(\(monitor\) => monitor\.created_at\.length > 0\)\)/)
+  assert.match(liteApi, /if \(hours !== LIVE_HOURS && !monitors\.some\(\(monitor\) => monitor\.created_at\.length > 0\)\)/)
+  assert.match(liteApi, /if \(hours === LIVE_HOURS \|\| points.length > 0\) return points/)
+  assert.match(liteApi, /downsample: params.hours !== LIVE_HOURS/)
   assert.doesNotMatch(liteApi, /Promise\.all\(\[\s*fetchPingMetricSeries/)
 })
 
