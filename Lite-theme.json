@@ -103,7 +103,7 @@
         "help": "打开后在首页卡片的探测任务上显示回程线路名称。需搭配 Lite 2.3.10 同版本第四次更新及以后版本。还需要在回程线路监测中开启「参与疑似被墙判定」并绑定辅助延迟监测任务，否则不会有数据。"
       },
       {"name":"刷新设置","type":"title"},
-      {"key":"LiveRefreshSeconds","name":"首页实时刷新间隔（秒）","type":"select","options":"3,5,10,15,30,60,120,300","default":"3","help":"同时控制详情顶部实时状态。保存后重新加载前台生效。"},
+      {"key":"LiveRefreshSeconds","name":"首页实时刷新间隔（秒）","type":"select","options":"3,5,10,15,30,60,120,300","default":"3","help":"控制首页实时状态、延迟卡片和详情顶部实时状态。保存后重新加载前台生效。"},
       {"key":"ResourceRefreshSeconds","name":"资源详情刷新间隔（秒）","type":"select","options":"3,5,10,15,30,60,120,300","default":"5","help":"控制资源历史图表，不改变 Agent 采集间隔。"},
       {"key":"NetworkRefreshSeconds","name":"网络监测刷新间隔（秒）","type":"select","options":"3,5,10,15,30,60,120,300","default":"5","help":"控制延迟图表，不改变探测任务间隔。"},
       {"key":"PauseHiddenRefresh","name":"后台标签页暂停刷新","type":"switch","default":true,"help":"浏览器标签页不可见时暂停实时状态和图表轮询，返回时刷新。"},

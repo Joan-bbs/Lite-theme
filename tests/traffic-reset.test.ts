@@ -65,10 +65,10 @@ test("advances default 00:00:00 midnight reset to next cycle immediately on rese
     ),
     30,
   )
-  assert.equal(daysUntilTrafficReset(18, morningOnResetDay), 30)
+  assert.equal(daysUntilTrafficReset(18, new Date(2026, 10, 18, 2, 56, 54)), 30)
 
   // Before midnight on the 17th -> 1 day left
-  const dayBefore = new Date("2026-11-17T23:00:00+08:00")
+  const dayBefore = new Date(2026, 10, 17, 23)
   assert.equal(daysUntilTrafficReset(18, dayBefore), 1)
 })
 

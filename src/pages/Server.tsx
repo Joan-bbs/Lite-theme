@@ -11,7 +11,7 @@ import { restoreHomeScroll, saveHomeScroll } from "@/lib/home-scroll"
 import { returnRouteForServer } from "@/lib/home-return-route"
 import { fetchHomeLatency, fetchPublicReturnRoutes, fetchServerGroup } from "@/lib/lite-api"
 import { compareHomeServers, readThemeHomeSort } from "@/lib/theme-home-sort"
-import { readHomeProbeTaskOverrides } from "@/lib/theme-config"
+import { pauseHiddenRefresh, readRefreshSeconds, readHomeProbeTaskOverrides } from "@/lib/theme-config"
 import { formatLiteInfo, parseLiteWebsocketMessage } from "@/lib/utils"
 import { ServerGroup } from "@/types/lite-api"
 import { MenuItem, Select } from "@mui/material"
@@ -81,9 +81,10 @@ export default function Servers() {
     },
     placeholderData: () => readHomeLatencyCache(homeLatencyStorage(), latencyEntityIds),
     enabled: latencyEntityIds.length > 0,
-    staleTime: 5_000,
-    refetchInterval: 5_000,
-    refetchOnWindowFocus: false,
+    staleTime: readRefreshSeconds("LiveRefreshSeconds") * 1000,
+    refetchInterval: readRefreshSeconds("LiveRefreshSeconds") * 1000,
+    refetchIntervalInBackground: !pauseHiddenRefresh(),
+    refetchOnWindowFocus: pauseHiddenRefresh() ? "always" : false,
   })
   const { data: returnRoutes = {} } = useQuery({
     queryKey: ["home-return-routes"],
@@ -91,7 +92,8 @@ export default function Servers() {
     enabled: latencyEntityIds.length > 0,
     staleTime: 15_000,
     refetchInterval: 15_000,
-    refetchOnWindowFocus: false,
+    refetchIntervalInBackground: !pauseHiddenRefresh(),
+    refetchOnWindowFocus: pauseHiddenRefresh() ? "always" : false,
   })
 
   useLayoutEffect(() => {

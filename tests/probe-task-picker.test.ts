@@ -39,7 +39,7 @@ test("picker footer copy is short and delay stays inside the search inset", () =
   assert.match(picker, /lite-task-picker__body/)
   assert.doesNotMatch(picker, /placeholder=\{/)
   assert.doesNotMatch(picker, /type="search"/)
-  assert.match(css, /--font-sans: "Public Sans", "Public Sans Variable", "Microsoft YaHei"/)
+  assert.match(css, /--font-sans: system-ui, "Microsoft YaHei"/)
   assert.match(css, /\.lite-task-picker__hint \{[\s\S]*Microsoft YaHei[\s\S]*font-size: 13px/)
   assert.match(css, /\.lite-task-picker__name \{[\s\S]*font-size: 13px/)
 })

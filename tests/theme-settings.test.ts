@@ -139,7 +139,7 @@ test("hides empty homepage probe windows only when the theme switch is on", () =
   assert.match(serverCard, /data-probe-window/)
   assert.match(serverCard, /self-start/)
   assert.match(css, /\[data-probe-window="false"\] \{[\s\S]*align-self: start/)
-  assert.equal(settings.findIndex((item) => item.key === "ShowHomeReturnRoute"), settings.findIndex((item) => item.name === "探测任务") - 1)
+  assert.equal(settings.findIndex((item) => item.key === "ShowHomeReturnRoute"), settings.findIndex((item) => item.name === "刷新设置") - 1)
 })
 
 test("shows return-route names on probe mini-cards only when the theme switch is on", () => {

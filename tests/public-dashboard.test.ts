@@ -225,14 +225,16 @@ test("applies homepage sort from theme settings", () => {
 })
 
 test("keeps public dashboard polling cheap", () => {
-  assert.match(websocket, /STATUS_POLL_MS = 5000/)
+  assert.match(websocket, /readRefreshSeconds\("LiveRefreshSeconds"\) \* 1000/)
+  assert.match(websocket, /!pause \|\| !document.hidden/)
+  assert.match(websocket, /removeEventListener\("visibilitychange", poll\)/)
   assert.match(websocket, /getLiteNodes\(false\)/)
   assert.match(websocket, /readLiveStatusCache/)
   assert.match(websocket, /writeLiveStatusCache/)
   assert.doesNotMatch(websocket, /messageHistory|HISTORY_LIMIT|needReconnect/)
   assert.match(liteApi, /public:getPingMetricStats/)
   assert.match(liteApi, /historyMaxPoints/)
-  assert.match(serverPage, /refetchInterval: 5_000/)
+  assert.match(serverPage, /refetchInterval: readRefreshSeconds\("LiveRefreshSeconds"\) \* 1000/)
   assert.doesNotMatch(serverPage, /homeProbeShouldStack/)
   assert.doesNotMatch(serverPage, /stackLatencyProbes/)
 })
