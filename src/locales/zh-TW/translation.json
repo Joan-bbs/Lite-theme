@@ -93,6 +93,9 @@
     "outage": "中斷",
     "stable": "穩定",
     "task": "探測任務",
+    "liveMode": "即時",
+    "liveHint": "即時 · 最近 5 分鐘，每 3 秒重新整理",
+    "liveWindow": "5 分鐘",
     "timeRange": "時間範圍"
   },
   "offline": "離線",

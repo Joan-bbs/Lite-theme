@@ -1,7 +1,7 @@
 import { SharedClient } from "@/hooks/use-rpc2"
 import { MonitorResponse, ServerGroupResponse, SettingResponse } from "@/types/lite-api"
 
-import { historyMaxPoints, probeHistoryMaxPoints } from "./history-range"
+import { LIVE_HOURS, historyMaxPoints, probeHistoryMaxPoints } from "./history-range"
 import {
   HOME_LATENCY_BUCKET_COUNT,
   HOME_LATENCY_WINDOW_HOURS,
@@ -162,7 +162,7 @@ async function fetchPingMetricSeries(
       {
         metric_keys: [PING_LATENCY_METRIC, PING_LOSS_METRIC],
         ...params,
-        downsample: true,
+        downsample: params.hours !== LIVE_HOURS,
         max_points: maxPoints,
         aggregation: "avg",
         fill_empty: false,
@@ -290,7 +290,8 @@ export async function fetchMonitor(serverId: number, hours = 24): Promise<Monito
   const metricData = await fetchPingMetricSeries({ entity_id: uuid, hours }, maxPoints)
   let tasks = unionPingTasksForClient(metricData.tasks, [], uuid)
   let monitors = monitorDataFromMetricSeries(metricData.series, tasks, serverId, serverName)
-  if (!monitors.some((monitor) => monitor.created_at.length > 0)) {
+  // Legacy record RPCs only accept whole hours. Do not mix older records into live charts.
+  if (hours !== LIVE_HOURS && !monitors.some((monitor) => monitor.created_at.length > 0)) {
     const recordData = await fetchPingRecords(uuid, hours)
     tasks = unionPingTasksForClient(metricData.tasks, recordData.tasks, uuid)
     if (recordData.records.length > 0) {
@@ -612,7 +613,7 @@ export async function fetchResourceHistory(serverId: number, hours: number, tota
       ],
       entity_id: uuid,
       hours,
-      downsample: true,
+      downsample: hours !== LIVE_HOURS,
       max_points: maxPoints,
       aggregation: "avg",
       fill_empty: false,
@@ -633,7 +634,7 @@ export async function fetchResourceHistory(serverId: number, hours: number, tota
     },
   )
 
-  if (points.length > 0) return points
+  if (hours === LIVE_HOURS || points.length > 0) return points
 
   const recordResult = await SharedClient().call<Record<string, unknown>, { records?: LoadRecordItem[] }>(
     "public:getRecordsByUUID",

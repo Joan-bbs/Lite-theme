@@ -2378,7 +2378,22 @@ html.dark .lite-page-tabs__item.is-active {
   margin-left: auto;
 }
 
+.lite-panel__heading:has(.lite-time-pills) {
+  flex-wrap: wrap;
+}
+.lite-time-pills .lite-time-live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+}
+.lite-time-pills .lite-time-live.is-active::before {
+  background: #16b981;
+}
 .lite-time-pills {
+  max-width: 100%;
+  margin-inline-start: auto;
   display: flex;
   flex: none;
   flex-wrap: wrap;
@@ -3181,7 +3196,7 @@ html.dark .lite-route-summary strong.is-degraded {
   }
 
   .lite-time-pills button {
-    padding: 5px 8px;
+    padding: 5px 6px;
   }
 
   .lite-panel__heading {

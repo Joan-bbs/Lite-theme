@@ -93,6 +93,9 @@
     "outage": "中断",
     "stable": "稳定",
     "task": "探测任务",
+    "liveMode": "实时",
+    "liveHint": "实时 · 最近 5 分钟，每 3 秒刷新",
+    "liveWindow": "5 分钟",
     "timeRange": "时间范围"
   },
   "offline": "离线",

@@ -93,6 +93,9 @@
     "outage": "Outage",
     "stable": "Stable",
     "task": "Probe task",
+    "liveMode": "Live",
+    "liveHint": "Live · Last 5 minutes, refreshed every 3 seconds",
+    "liveWindow": "5 min",
     "timeRange": "Time range"
   },
   "offline": "Offline",

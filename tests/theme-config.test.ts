@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { historyRefetchMs, parseHistoryHours } from "../src/lib/history-range.ts"
+import { LIVE_HOURS, historyMaxPoints, liveTimeLabel, historyRefetchMs, parseHistoryHours } from "../src/lib/history-range.ts"
 import { readRefreshSeconds, pauseHiddenRefresh, readDefaultProbeChartHours, readHideEmptyProbeWindow, readHomeProbeTaskOverrides, readShowHomePacketLoss, readShowHomeReturnRoute, readShowMobileHomeOverview, readShowServerBandwidth, readShowServerRemainingValue, readThemeBoolean, serverBandwidthLabel, shouldShowHomeProbeWindow } from "../src/lib/theme-config.ts"
 
 test("bandwidth display defaults off and ignores blank values", () => {
@@ -78,4 +78,14 @@ test("independent refresh settings, hidden tabs and long ranges", () => {
     if (previous) Object.defineProperty(globalThis, "window", previous)
     else Reflect.deleteProperty(globalThis, "window")
   }
+})
+
+test("live range rolls over five minutes without changing history choices", () => {
+  assert.equal(LIVE_HOURS * 3600, 300)
+  assert.equal(historyMaxPoints(LIVE_HOURS), 300)
+  assert.equal(historyRefetchMs(LIVE_HOURS, 60, true), 3000)
+  assert.equal(historyRefetchMs(LIVE_HOURS, 15, false), 3000)
+  assert.equal(historyRefetchMs(1, 15, false), 15000)
+  assert.equal(liveTimeLabel(new Date(2026, 0, 1, 9, 1, 3)), "09:01:03")
+  assert.equal(parseHistoryHours(LIVE_HOURS), 1)
 })

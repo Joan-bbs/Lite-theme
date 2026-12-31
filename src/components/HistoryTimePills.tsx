@@ -1,4 +1,4 @@
-import { HISTORY_TIME_OPTIONS, historyRangeI18n } from "@/lib/history-range"
+import { LIVE_HOURS, HISTORY_TIME_OPTIONS, historyRangeI18n } from "@/lib/history-range"
 import { cn } from "@/lib/utils"
 import { Menu, MenuItem, useMediaQuery } from "@mui/material"
 import { ChevronDown } from "lucide-react"
@@ -23,12 +23,23 @@ export default function HistoryTimePills({ hours, onChange }: { hours: number; o
 
   return (
     <div className="lite-time-pills" role="group" aria-label={t("monitor.timeRange")}>
+      <button
+        type="button"
+        className={cn("lite-time-live", hours === LIVE_HOURS && "is-active")}
+        aria-pressed={hours === LIVE_HOURS}
+        title={t("monitor.liveHint")}
+        aria-label={t("monitor.liveHint")}
+        onClick={() => onChange(LIVE_HOURS)}
+      >
+        {t("monitor.liveMode")}
+      </button>
       {primaryHours.map((value) => {
         const option = HISTORY_TIME_OPTIONS.find((item) => item.value === value)
         if (!option) return null
         return (
           <button
             key={value}
+            aria-pressed={hours === value}
             type="button"
             className={cn(hours === value && "is-active")}
             onClick={() => onChange(value)}

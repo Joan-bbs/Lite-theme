@@ -4,7 +4,7 @@ import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "
 import { useWebSocketContext } from "@/hooks/use-websocket-context"
 import TrafficSpeedTooltip, { TrafficHoverDots } from "@/components/TrafficSpeedTooltip"
 import { formatBytes, formatClockTime, formatSpeed, splitFormattedMeasure } from "@/lib/format"
-import { historyRefetchMs } from "@/lib/history-range"
+import { LIVE_HOURS, liveTimeLabel, historyRefetchMs } from "@/lib/history-range"
 import { fetchResourceHistory, type ResourceHistoryPoint } from "@/lib/lite-api"
 import { clampPercent } from "@/lib/resource-history"
 import { liveTrafficView, recordServerTraffic, type TrafficSample } from "@/lib/live-traffic"
@@ -44,6 +44,7 @@ function uniqueTooltipPayload<T extends { dataKey?: unknown }>(payload: T[] | un
 
 function formatChartTick(value: number, hours: number): string {
   const date = new Date(value)
+  if (hours === LIVE_HOURS) return liveTimeLabel(date)
   const minutes = date.getMinutes().toString().padStart(2, "0")
   const time = `${date.getHours()}:${minutes}`
   if (hours <= 24) return time
@@ -272,11 +273,11 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
     queryKey: ["resource-history", server_id, hours, totals.memTotal, totals.diskTotal, totals.swapTotal],
     queryFn: () => fetchResourceHistory(server_id, hours, totals),
     enabled: show && !!server,
-    placeholderData: keepPreviousData,
+    placeholderData: hours === LIVE_HOURS ? undefined : keepPreviousData,
     refetchOnWindowFocus: show && pauseHiddenRefresh() ? "always" : false,
     refetchIntervalInBackground: !pauseHiddenRefresh(),
     refetchInterval: show ? historyRefetchMs(hours, readRefreshSeconds("ResourceRefreshSeconds"), readThemeBoolean("SmartHistoryRefresh", true)) : false,
-    staleTime: 20_000,
+    staleTime: hours === LIVE_HOURS ? 0 : 20_000,
   })
 
   const chartData = useMemo(() => {
@@ -284,9 +285,12 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
     if (server && websocketData) {
       const info = formatLiteInfo(websocketData.now, server)
       const latest = points.at(-1)
-      if (!latest || latest.timeStamp !== websocketData.now) {
+      const live = hours === LIVE_HOURS
+      const stamp = live ? Date.parse(server.last_active || "") : websocketData.now
+      const fresh = !live || (info.online && stamp >= websocketData.now - LIVE_HOURS * 3600000)
+      if (fresh && (!latest || latest.timeStamp < stamp)) {
         points.push({
-          timeStamp: websocketData.now,
+          timeStamp: stamp,
           cpu: info.cpu,
           memory: info.mem,
           swap: totals.swapTotal > 0 ? info.swap : null,
@@ -297,7 +301,7 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
       }
     }
     return points
-  }, [history, server, websocketData])
+  }, [history, server, websocketData, hours])
   const trafficSamples = useMemo(() => {
     if (!server || !websocketData) return []
     const view = liveTrafficView(formatLiteInfo(websocketData.now, server).online, server.state.net_out_speed / 1024 / 1024, server.state.net_in_speed / 1024 / 1024)

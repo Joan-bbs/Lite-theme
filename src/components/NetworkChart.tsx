@@ -8,7 +8,7 @@ import { ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart
 import { useWebSocketContext } from "@/hooks/use-websocket-context"
 import { fetchMonitor } from "@/lib/lite-api"
 import { weightedSuccessDelay } from "@/lib/ping-sample"
-import { historyRangeI18n, historyRefetchMs } from "@/lib/history-range"
+import { LIVE_HOURS, liveTimeLabel, historyRangeI18n, historyRefetchMs } from "@/lib/history-range"
 import { readHomeLatencyCache } from "@/lib/home-latency"
 import { retainFocusedTasks, toggleFocusedTask, visibleProbeTasks } from "@/lib/fit-chips"
 import { clampPage, compactPageList, filterTasksByName, pageCount, paginateItems, unionTaskNames } from "@/lib/probe-task-picker"
@@ -220,12 +220,12 @@ export function NetworkChart({ server_id, show, initialMonitorId }: { server_id:
   } = useQuery({
     queryKey: monitorQueryKey(server_id, hours),
     queryFn: () => fetchMonitor(server_id, hours),
-    placeholderData: (previous) => previous ?? homePlaceholder,
+    placeholderData: hours === LIVE_HOURS ? undefined : (previous) => previous ?? homePlaceholder,
     enabled: true,
     refetchOnWindowFocus: show && pauseHiddenRefresh() ? "always" : false,
     refetchIntervalInBackground: !pauseHiddenRefresh(),
     refetchInterval: show ? historyRefetchMs(hours, readRefreshSeconds("NetworkRefreshSeconds"), readThemeBoolean("SmartHistoryRefresh", true)) : false,
-    staleTime: MONITOR_STALE_TIME_MS,
+    staleTime: hours === LIVE_HOURS ? 0 : MONITOR_STALE_TIME_MS,
   })
 
   const monitorRecords = monitorData?.data || []
@@ -839,7 +839,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
           <div className="lite-chart-title">
             <h2>{t("monitor.allLatency")}</h2>
           </div>
-          {showTaskLayout ? <HistoryTimePills hours={hours} onChange={onHoursChange} /> : null}
+          <HistoryTimePills hours={hours} onChange={onHoursChange} />
         </header>
         {showTaskLayout ? (
           <div className="lite-chart-context">
@@ -880,6 +880,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
                     minTickGap={80}
                     tickFormatter={(value) => {
                       const date = new Date(value)
+                      if (hours === LIVE_HOURS) return liveTimeLabel(date)
                       const minutes = date.getMinutes().toString().padStart(2, "0")
                       return `${date.getHours()}:${minutes}`
                     }}
@@ -1106,7 +1107,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
           <div>
             <span>{t("monitor.sampleWindow")}</span>
             <strong>
-              {t(sampleRange.key, { count: sampleRange.count })}
+              {hours === LIVE_HOURS ? t("monitor.liveWindow") : t(sampleRange.key, { count: sampleRange.count })}
               <small>/ {overviewMetrics.bestTask?.samples || "--"}</small>
             </strong>
           </div>

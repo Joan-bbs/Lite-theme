@@ -93,6 +93,9 @@
     "outage": "遮断",
     "stable": "安定",
     "task": "プローブタスク",
+    "liveMode": "リアルタイム",
+    "liveHint": "リアルタイム · 過去5分間、3秒ごとに更新",
+    "liveWindow": "5分",
     "timeRange": "期間"
   },
   "offline": "オフライン",
