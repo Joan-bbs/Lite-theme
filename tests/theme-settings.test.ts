@@ -20,7 +20,7 @@ test("publishes the independent Lite-Theme identity", () => {
   assert.equal(existsSync(new URL("../komari-theme.json", import.meta.url)), false)
   assert.equal(manifest.name, "Lite-Theme")
   assert.equal(manifest.short, "lite-theme")
-  assert.equal(manifest.version, "1.3.4")
+  assert.equal(manifest.version, "1.3.5")
   assert.equal(manifest.author, "Nomi / Joan-bbs")
   assert.equal(manifest.url, "https://github.com/Joan-bbs/Lite-theme")
   assert.equal(manifest.preview, "preview.png")
@@ -33,6 +33,7 @@ test("keeps only settings used by the fixed default card experience", () => {
     "CustomMobileBackgroundImage",
     "CustomLogo",
     "ForceTheme",
+    "HomeSortType",
     "ForcePeakCutEnabled",
     "DefaultProbeChartHours",
     "ShowHomePacketLoss",

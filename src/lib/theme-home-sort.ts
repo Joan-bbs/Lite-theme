@@ -1,4 +1,4 @@
-import { SORT_ORDERS, SORT_TYPES, type SortOrder, type SortType } from "@/context/sort-context"
+import { SORT_ORDERS, compareNodeOrder, resolveHomeSort, type SortOrder, type SortType } from "@/context/sort-context"
 import { formatLiteInfo } from "@/lib/utils"
 import type { LiteServer } from "@/types/lite-api"
 
@@ -10,16 +10,18 @@ function readWindowSetting(key: string): unknown {
 export function readThemeHomeSort(): { sortType: SortType; sortOrder: SortOrder } {
   const rawType = String(readWindowSetting("HomeSortType") || "").trim()
   const rawOrder = String(readWindowSetting("HomeSortOrder") || "").trim().toLowerCase()
-  const sortType = SORT_TYPES.includes(rawType as SortType) ? (rawType as SortType) : "default"
+  const sortType = resolveHomeSort(rawType)
   const sortOrder = SORT_ORDERS.includes(rawOrder as SortOrder) ? (rawOrder as SortOrder) : "desc"
   return { sortType, sortOrder }
 }
 
 export function compareHomeServers(a: LiteServer, b: LiteServer, now: number, sortType: SortType, sortOrder: SortOrder): number {
+  if (sortType === "default") return compareNodeOrder(a, b)
   const aInfo = formatLiteInfo(now, a)
   const bInfo = formatLiteInfo(now, b)
   if (sortType !== "name" && aInfo.online !== bInfo.online) return aInfo.online ? -1 : 1
 
+  if (sortType === "online") return compareNodeOrder(a, b)
   let comparison = 0
   switch (sortType) {
     case "name":
@@ -46,8 +48,7 @@ export function compareHomeServers(a: LiteServer, b: LiteServer, now: number, so
     case "down":
       comparison = (a.state?.net_in_speed || 0) - (b.state?.net_in_speed || 0)
       break
-    default:
-      comparison = (a.display_index || 0) - (b.display_index || 0)
   }
+  if (!comparison) return compareNodeOrder(a, b)
   return sortOrder === "asc" ? comparison : -comparison
 }

@@ -29,6 +29,7 @@ function homeLatencyStorage(): Storage | null {
 
 const SORT_OPTION_KEYS: Array<{ value: SortType; labelKey: string }> = [
   { value: "default", labelKey: "home.sortDefault" },
+  { value: "online", labelKey: "home.sortOnline" },
   { value: "name", labelKey: "home.sortName" },
   { value: "cpu", labelKey: "home.sortLoad" },
   { value: "up", labelKey: "home.sortUpload" },
