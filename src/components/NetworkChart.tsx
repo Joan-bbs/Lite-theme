@@ -402,7 +402,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
     )
     const packetLoss = sampleWeight > 0 ? weightedLoss / sampleWeight : null
     const bestTask = pickBestProbeTask(selectedTaskSummaries)
-    const routeStatus = evaluateProbeRouteStatus(bestTask, selectedTaskSummaries.filter(summary => !summary.stale))
+    const routeStatus = evaluateProbeRouteStatus(bestTask, selectedTaskSummaries)
     const lastUpdated = selectedTaskSummaries.reduce<number | null>(
       (latest, summary) => summary.lastUpdated !== null && (latest === null || summary.lastUpdated > latest) ? summary.lastUpdated : latest,
       null,

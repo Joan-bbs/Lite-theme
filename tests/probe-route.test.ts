@@ -102,3 +102,10 @@ test("marks high-loss or low-availability routes as degraded instead of stable",
     tone: "muted",
   })
 })
+
+test("stale probes cannot win or imply an outage", () => {
+  const old = {name:"A", stale:true, healthy:true, samples:6, currentDelay:3, packetLoss:0, availability:100}
+  const fresh = {...old, name:"B", stale:false, currentDelay:6}
+  assert.equal(pickBestProbeTask([old, fresh])?.name, "B")
+  assert.equal(evaluateProbeRouteStatus(pickBestProbeTask([old]), [old]).status, "empty")
+})
