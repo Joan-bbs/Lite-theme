@@ -22,10 +22,10 @@ export function nextActiveCharts(input: {
     return { charts: [...input.chartDataKey], signature, appliedInitial: input.appliedInitial, skip: false }
   }
 
-  const retained = input.previous.filter((chart) => input.chartDataKey.includes(chart))
-  const additions = input.chartDataKey.filter((chart) => !input.previous.includes(chart))
+  const wasAll = input.initializedSignature.split("\u0000").every(name => input.previous.includes(name))
+  const retained = input.chartDataKey.filter(name => input.previous.includes(name))
   return {
-    charts: retained.length > 0 ? [...retained, ...additions] : [...input.chartDataKey],
+    charts: wasAll || !retained.length ? [...input.chartDataKey] : retained,
     signature,
     appliedInitial: input.appliedInitial,
     skip: false,

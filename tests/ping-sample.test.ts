@@ -21,3 +21,11 @@ test("overview delay is weighted by successful samples", () => {
   assert.equal(average, 190)
   assert.equal(weightedSuccessDelay([{ delay: 100, count: 4, lossPercent: 100 }]), null)
 })
+
+import { probeIsCurrent } from "../src/lib/chart-samples.ts"
+test("stale probes expire without rejecting recent aggregate buckets", () => {
+  assert.equal(probeIsCurrent(1000,241000,5),false)
+  assert.equal(probeIsCurrent(1000,241000,5,300000),true)
+  assert.equal(probeIsCurrent(1000,16000,5),true)
+  assert.equal(probeIsCurrent(undefined,1000,5),false)
+})

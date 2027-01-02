@@ -6,7 +6,7 @@ export type ResourceTotals = {
 
 export type ResourceSample = {
   time: number
-  value: number
+  value: number | null
 }
 
 export type ResourceHistoryPoint = {
@@ -31,17 +31,17 @@ export function usagePercent(used: number, total: number): number | null {
   return clampPercent((used / total) * 100)
 }
 
-function sampleMap(samples: ResourceSample[]): Map<number, number> {
-  const map = new Map<number, number>()
+function sampleMap(samples: ResourceSample[]): Map<number, number | null> {
+  const map = new Map<number, number | null>()
   for (const sample of samples) {
-    if (!Number.isFinite(sample.time) || !Number.isFinite(sample.value)) continue
+    if (!Number.isFinite(sample.time) || (sample.value !== null && !Number.isFinite(sample.value))) continue
     map.set(sample.time, sample.value)
   }
   return map
 }
 
-function countValue(value: number | undefined): number | null {
-  if (value === undefined || !Number.isFinite(value) || value < 0) return null
+function countValue(value: number | null | undefined): number | null {
+  if (value == null || !Number.isFinite(value) || value < 0) return null
   return value
 }
 
@@ -80,10 +80,10 @@ export function mergeResourceSeries(
     const diskValue = diskMap.get(timeStamp)
     return {
       timeStamp,
-      cpu: cpuValue === undefined ? null : clampPercent(cpuValue),
-      memory: memoryValue === undefined ? null : usagePercent(memoryValue, totals.memTotal),
-      swap: swapValue === undefined ? null : usagePercent(swapValue, totals.swapTotal),
-      storage: diskValue === undefined ? null : usagePercent(diskValue, totals.diskTotal),
+      cpu: cpuValue == null ? null : clampPercent(cpuValue),
+      memory: memoryValue == null ? null : usagePercent(memoryValue, totals.memTotal),
+      swap: swapValue == null ? null : usagePercent(swapValue, totals.swapTotal),
+      storage: diskValue == null ? null : usagePercent(diskValue, totals.diskTotal),
       tcp: countValue(tcpMap.get(timeStamp)),
       udp: countValue(udpMap.get(timeStamp)),
     }

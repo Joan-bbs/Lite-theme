@@ -270,7 +270,7 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
     swapTotal: server?.host.swap_total || 0,
   }
 
-  const { data: history = [], isPending } = useQuery({
+  const { data: history = [], isPending, isError: historyError, refetch: retryHistory } = useQuery({
     queryKey: ["resource-history", server_id, hours, totals.memTotal, totals.diskTotal, totals.swapTotal],
     queryFn: () => fetchResourceHistory(server_id, hours, totals),
     enabled: show && !!server,
@@ -470,6 +470,7 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
         <header className="lite-history-heading">
           <h2 id="resource-history-title">{t("serverDetail.resourceTrend")}</h2>
           <div className="lite-history-controls">
+            {historyError && <button type="button" role="alert" onClick={() => void retryHistory()}>{t("monitor.loadError")} · {t("monitor.retry")}</button>}
             <HistoryTimePills hours={hours} onChange={setHours} />
           </div>
         </header>

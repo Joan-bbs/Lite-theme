@@ -105,7 +105,7 @@ function buildPingLossLookup(seriesList: LiteMetricSeries[]): Map<string, Map<nu
 
   for (const series of seriesList) {
     if (series.metric_key !== PING_LOSS_METRIC || !metricTaskId(series)) continue
-    const points = new Map<number, PingLossSample>()
+    const points = lookup.get(metricSeriesKey(series)) ?? new Map<number, PingLossSample>()
     for (const point of series.points || []) {
       const time = metricPointTime(point)
       if (time === null || point.value === null || point.value === undefined) continue
@@ -182,53 +182,36 @@ function monitorDataFromMetricSeries(
   serverId: number,
   serverName: string,
 ): MonitorResponse["data"] {
-  const taskNames = new Map(tasks.map((task) => [String(task.id), task.name || `Task ${task.id}`]))
-  const taskIntervals = new Map(tasks.map((task) => [String(task.id), task.interval]))
-  const lossLookup = buildPingLossLookup(seriesList)
-  const monitors: MonitorResponse["data"] = []
-
+  const intervals = new Map(tasks.map(task => [String(task.id), task.interval]))
+  const widths = new Map<string, number>()
   for (const series of seriesList) {
-    const taskId = metricTaskId(series)
-    if (series.metric_key !== PING_LATENCY_METRIC || !taskId) continue
-
-    const monitorId = Number(taskId)
-    const monitor = {
-      monitor_id: Number.isFinite(monitorId) ? monitorId : 0,
-      monitor_name: taskNames.get(taskId) || `Task ${taskId}`,
+    const width = bucketSeconds(series.interval_seconds)
+    if (width) widths.set(metricTaskId(series), width)
+  }
+  // Use the same union of latency and loss timestamps as the homepage.
+  const grouped = new Map<string, HomeLatencySample[]>()
+  for (const sample of homeLatencySamplesFromMetricSeries(seriesList, tasks)) {
+    const group = grouped.get(sample.taskId) ?? []
+    group.push(sample)
+    grouped.set(sample.taskId, group)
+  }
+  const monitors: MonitorResponse["data"] = []
+  for (const [id, samples] of grouped) {
+    samples.sort((a, b) => a.timestamp - b.timestamp)
+    monitors.push({
+      monitor_id: Number(id),
+      monitor_name: samples[0].taskName,
       server_id: serverId,
       server_name: serverName,
-      created_at: [] as number[],
-      avg_delay: [] as Array<number | null>,
-      packet_loss: [] as number[],
-      sample_count: [] as number[],
-      interval: taskIntervals.get(taskId) ?? null,
-      lost: [] as boolean[],
-      bucket_seconds: bucketSeconds(series.interval_seconds),
-    }
-    const lossPoints = lossLookup.get(metricSeriesKey(series))
-    const points = [...(series.points || [])].sort((a, b) => (metricPointTime(a) || 0) - (metricPointTime(b) || 0))
-
-    for (const point of points) {
-      const time = metricPointTime(point)
-      if (time === null) continue
-      const count = metricPointCount(point)
-      const loss = lossPoints?.get(time)
-      const delay = point.value === null || point.value === undefined
-        ? null
-        : latencyWithoutLoss(point.value, count, loss)
-      monitor.created_at.push(time)
-      monitor.avg_delay.push(delay)
-      const lossRatio = loss?.ratio ?? (Number(point.value) < 0 ? 1 : 0)
-      monitor.packet_loss.push(lossRatio * 100)
-      // A downsampled bucket is one loss mark only when every sample in it failed.
-      // Partial loss stays on the packet-loss percentage.
-      monitor.lost.push(lossRatio >= 1)
-      monitor.sample_count.push(loss?.count ?? count)
-    }
-
-    if (monitor.created_at.length > 0 || taskNames.has(taskId)) monitors.push(monitor)
+      created_at: samples.map(s => s.timestamp),
+      avg_delay: samples.map(s => s.latency),
+      packet_loss: samples.map(s => s.lossRatio * 100),
+      sample_count: samples.map(s => s.count),
+      interval: intervals.get(id) ?? null,
+      lost: samples.map(s => s.lossRatio >= 1),
+      bucket_seconds: widths.get(id) ?? null,
+    })
   }
-
   return orderMonitorsByPingTasks(monitors, tasks)
 }
 
@@ -415,6 +398,7 @@ export function homeLatencySamplesFromMetricSeries(
       if (time === null) continue
       const count = metricPointCount(point)
       const loss = lossPoints?.get(time)
+      if (point.value == null && !loss) continue
       const lossRatio = loss?.ratio ?? (Number(point.value) < 0 ? 1 : 0)
       const latency =
         point.value === null || point.value === undefined
@@ -542,9 +526,8 @@ function metricSamples(seriesList: LiteMetricSeries[], metricKey: string): Resou
     if (series.metric_key !== metricKey) continue
     for (const point of series.points || []) {
       const time = metricPointTime(point)
-      const value = Number(point.value)
-      if (time === null || !Number.isFinite(value)) continue
-      samples.push({ time, value })
+      if (time === null) continue
+      samples.push({ time, value: point.value == null ? null : Number(point.value) })
     }
   }
   return samples
@@ -571,6 +554,11 @@ function recordSamples(
   const samples: ResourceSample[] = []
   for (const record of records) {
     const time = Date.parse(record.time || "")
+    if (record[field] === undefined) continue
+    if (record[field] === null && Number.isFinite(time)) {
+      samples.push({ time, value: null })
+      continue
+    }
     const value = Number(record[field])
     if (!Number.isFinite(time) || !Number.isFinite(value)) continue
     samples.push({ time, value })
@@ -584,6 +572,7 @@ function recordTcpSamples(records: LoadRecordItem[]): ResourceSample[] {
   const samples: ResourceSample[] = []
   for (const record of records) {
     const time = Date.parse(record.time || "")
+    if (record.connections == null) continue
     const total = Number(record.connections)
     const udp = Number(record.connections_udp)
     if (!Number.isFinite(time) || !Number.isFinite(total)) continue
@@ -600,6 +589,7 @@ export async function fetchResourceHistory(serverId: number, hours: number, tota
   if (!uuid) return []
 
   const maxPoints = historyMaxPoints(hours)
+  let primaryFailed = false
   const metricResult = await SharedClient().call<Record<string, unknown>, LiteMetricResponse>(
     "public:queryMetrics",
     {
@@ -619,7 +609,11 @@ export async function fetchResourceHistory(serverId: number, hours: number, tota
       fill_empty: false,
     },
     { timeout: 20000 },
-  ).catch(() => ({ series: [] as LiteMetricSeries[] }))
+  ).catch((error) => {
+    if (hours === LIVE_HOURS || isRpcAuthLossError(error)) throw error
+    primaryFailed = true
+    return { series: [] as LiteMetricSeries[] }
+  })
 
   const series = Array.isArray(metricResult?.series) ? metricResult.series : []
   const points = mergeResourceSeries(
@@ -640,9 +634,10 @@ export async function fetchResourceHistory(serverId: number, hours: number, tota
     "public:getRecordsByUUID",
     { uuid, hours: String(hours), load_type: "all" },
     { timeout: 20000 },
-  ).catch(() => ({ records: [] as LoadRecordItem[] }))
+  )
 
   const records = Array.isArray(recordResult?.records) ? recordResult.records : []
+  if (primaryFailed && records.length === 0) throw new Error("Resource history unavailable")
   const memTotal = Number(records.find((record) => Number(record.ram_total) > 0)?.ram_total) || totals.memTotal
   const diskTotal = Number(records.find((record) => Number(record.disk_total) > 0)?.disk_total) || totals.diskTotal
   const swapTotal = Number(records.find((record) => Number(record.swap_total) > 0)?.swap_total) || totals.swapTotal

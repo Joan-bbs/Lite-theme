@@ -1,6 +1,6 @@
 "use client"
 
-import { chartMonitors, probeLoss } from "@/lib/chart-samples"
+import { chartMonitors, probeIsCurrent, probeLoss } from "@/lib/chart-samples"
 import FitTaskChips from "@/components/FitTaskChips"
 import HistoryTimePills from "@/components/HistoryTimePills"
 import NetworkTaskPicker from "@/components/NetworkTaskPicker"
@@ -64,6 +64,7 @@ type MonitorTaskSummary = {
   lastUpdated: number | null
   firstTime: number | null
   samples: number
+  stale: boolean
   healthy: boolean
 }
 
@@ -71,9 +72,10 @@ function finiteMetric(value: number | null | undefined): value is number {
   return value !== null && value !== undefined && Number.isFinite(value)
 }
 
-function summarizeMonitorTask(name: string, points: MonitorPoint[]): MonitorTaskSummary {
+function summarizeMonitorTask(name: string, points: MonitorPoint[], now: number, interval?: number | null, bucketMs?: number): MonitorTaskSummary {
   const latest = points.at(-1)
-  const currentDelay = finiteMetric(latest?.avg_delay) ? latest.avg_delay : null
+  const stale = !!latest && !probeIsCurrent(latest.created_at, now, interval, bucketMs)
+  const currentDelay = !stale && finiteMetric(latest?.avg_delay) ? latest.avg_delay : null
   let weightedLoss = 0
   let samples = 0
 
@@ -100,6 +102,7 @@ function summarizeMonitorTask(name: string, points: MonitorPoint[]): MonitorTask
     lastUpdated: latest?.created_at || null,
     firstTime: points[0]?.created_at ?? null,
     samples,
+    stale,
     healthy: currentDelay !== null && (packetLoss === null || packetLoss < 100),
   }
 }
@@ -224,6 +227,7 @@ export function NetworkChart({ server_id, show, initialMonitorId }: { server_id:
       taskIntervals={taskIntervals}
       bucketMsByTask={bucketMsByTask}
       hours={hours}
+      visible={show}
       fetchedAt={dataUpdatedAt}
       isLoading={isLoading}
       isEmpty={isEmpty}
@@ -244,6 +248,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
   taskIntervals,
   bucketMsByTask,
   hours,
+  visible,
   fetchedAt,
   isLoading,
   isEmpty,
@@ -260,6 +265,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
   taskIntervals: Record<string, number | null | undefined>
   bucketMsByTask: Record<string, number>
   hours: number
+  visible?: boolean
   fetchedAt: number
   isLoading: boolean
   isEmpty: boolean
@@ -359,9 +365,16 @@ export const NetworkChartClient = React.memo(function NetworkChart({
     [chartDataKey],
   )
 
+  const [clock, setClock] = React.useState(() => Date.now())
+  React.useEffect(() => {
+    if (visible === false) return
+    setClock(Date.now())
+    const timer = window.setInterval(() => setClock(Date.now()), 5000)
+    return () => window.clearInterval(timer)
+  }, [visible])
   const taskSummaries = useMemo(
-    () => chartDataKey.map((name) => summarizeMonitorTask(name, chartData[name] || [])),
-    [chartData, chartDataKey],
+    () => chartDataKey.map((name) => summarizeMonitorTask(name, chartData[name] || [], Math.max(clock, fetchedAt), taskIntervals[name], bucketMsByTask[name])),
+    [chartData, chartDataKey, clock, fetchedAt, taskIntervals, bucketMsByTask],
   )
 
   const selectedTaskSummaries = useMemo(
@@ -389,7 +402,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
     )
     const packetLoss = sampleWeight > 0 ? weightedLoss / sampleWeight : null
     const bestTask = pickBestProbeTask(selectedTaskSummaries)
-    const routeStatus = evaluateProbeRouteStatus(bestTask, selectedTaskSummaries)
+    const routeStatus = evaluateProbeRouteStatus(bestTask, selectedTaskSummaries.filter(summary => !summary.stale))
     const lastUpdated = selectedTaskSummaries.reduce<number | null>(
       (latest, summary) => summary.lastUpdated !== null && (latest === null || summary.lastUpdated > latest) ? summary.lastUpdated : latest,
       null,

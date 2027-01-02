@@ -44,3 +44,10 @@ test("matches ping task ids even when monitor_id is a numeric string", () => {
   assert.equal(monitorNameForId(records, 3), "test")
   assert.equal(monitorNameForId(records, undefined), undefined)
 })
+
+test("reordering and new tasks preserve manual filters", () => {
+  const initializedSignature = ["A","B","C"].join("\u0000")
+  const chartDataKey = ["B","A","C","D"]
+  assert.deepEqual(nextActiveCharts({chartDataKey, initializedSignature, previous:["A"]}).charts, ["A"])
+  assert.deepEqual(nextActiveCharts({chartDataKey, initializedSignature, previous:["A","B","C"]}).charts, chartDataKey)
+})
