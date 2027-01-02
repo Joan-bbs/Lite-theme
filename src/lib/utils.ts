@@ -692,7 +692,7 @@ export const getLiteNodes = async (force = false) => {
 
   // 建立并发锁（in-flight Promise）
   __nodesCachePromise__ = SharedClient()
-    .call("common:getNodes")
+    .call("common:getNodes", undefined, { timeout: 15000 })
     .then((res) => {
       __nodesCache__ = res
       if (__nodesCacheTimer__) {

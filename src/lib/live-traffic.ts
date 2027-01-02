@@ -7,7 +7,7 @@ export type TrafficSample = {
 const MAX_SAMPLES = 48
 const MAX_SERVER_BUCKETS = 256
 const MIN_SAMPLE_GAP_MS = 1000
-const homeSamples: TrafficSample[] = []
+const homeSamples = new Map<string, TrafficSample[]>()
 const serverSamples = new Map<string, TrafficSample[]>()
 
 function appendTrafficSample(bucket: TrafficSample[], upSpeed: number, downSpeed: number, now: number): TrafficSample[] {
@@ -35,7 +35,7 @@ function appendTrafficSample(bucket: TrafficSample[], upSpeed: number, downSpeed
 }
 
 export function resetHomeTraffic(): void {
-  homeSamples.length = 0
+  homeSamples.clear()
 }
 
 export function resetServerTraffic(serverKey?: string | number): void {
@@ -51,8 +51,13 @@ export function homeTrafficWindowMs(samples: TrafficSample[]): number {
   return Math.max(0, samples[samples.length - 1]!.t - samples[0]!.t)
 }
 
-export function recordHomeTraffic(upSpeed: number, downSpeed: number, now = Date.now()): TrafficSample[] {
-  return appendTrafficSample(homeSamples, upSpeed, downSpeed, now)
+export function recordHomeTraffic(upSpeed: number, downSpeed: number, now = Date.now(), group = "All"): TrafficSample[] {
+  let bucket = homeSamples.get(group)
+  if (!bucket || now - (bucket.at(-1)?.t ?? now) > 60000) bucket = []
+  homeSamples.delete(group)
+  if (homeSamples.size >= 64) homeSamples.delete(homeSamples.keys().next().value!)
+  homeSamples.set(group, bucket)
+  return appendTrafficSample(bucket, upSpeed, downSpeed, now)
 }
 
 export function recordServerTraffic(

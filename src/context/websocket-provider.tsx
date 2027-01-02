@@ -38,7 +38,7 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     try {
       const rpc2 = SharedClient()
-      const [nodes, status] = await Promise.all([getLiteNodes(false), rpc2.call("common:getNodesLatestStatus")])
+      const [nodes, status] = await Promise.all([getLiteNodes(false), rpc2.call("common:getNodesLatestStatus", undefined, { timeout: 15000 })])
       if (!activeRef.current) return
 
       const message = { data: JSON.stringify(normalizeLiteServerStatus(status, nodes)) }

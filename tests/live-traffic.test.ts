@@ -66,3 +66,12 @@ test("isolates server detail live-traffic curves from global homepage traffic an
   assert.match(detailChart, /recordServerTraffic\(/)
   assert.doesNotMatch(detailChart, /recordHomeTraffic/)
 })
+
+test("group switches never mix traffic and long gaps start a new line", () => {
+  resetHomeTraffic()
+  recordHomeTraffic(1, 2, 1000, "A")
+  recordHomeTraffic(2, 4, 2000, "A")
+  assert.deepEqual(recordHomeTraffic(30, 0, 2000, "B").map(s => s.up), [30,30])
+  assert.deepEqual(recordHomeTraffic(3, 6, 3000, "A").map(s => s.up), [1,1,2,3])
+  assert.deepEqual(recordHomeTraffic(4, 8, 90000, "A").map(s => s.up), [4,4])
+})

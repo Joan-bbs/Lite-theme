@@ -49,7 +49,7 @@ export default function ServerDetail() {
           data-testid="server-detail-panel"
           className={cn("w-full transition-opacity duration-200 ease-out motion-reduce:transition-none", currentTab === tabs[0] ? "relative opacity-100" : "pointer-events-none absolute inset-x-0 top-0 overflow-hidden opacity-0")}
         >
-          <ServerDetailChart server_id={serverId} show={currentTab === tabs[0]} />
+          <ServerDetailChart server_id={serverId} show={currentTab === tabs[0]} key={serverId} />
         </div>
         <div
           aria-hidden={currentTab !== tabs[1]}

@@ -22,6 +22,7 @@ type ServerOverviewProps = {
   down: number
   upSpeed: number
   downSpeed: number
+  group?: string
   now?: number
   servers: Array<{ country_code?: string; online: boolean; cpu?: number; mem?: number; tcp?: number; udp?: number; cpu_cores?: number; mem_total?: number; mem_used?: number; disk_total?: number; disk_used?: number }>
 }
@@ -125,7 +126,7 @@ function DualTrafficChart({ samples, height }: { samples: TrafficSample[]; heigh
   )
 }
 
-export default function ServerOverview({ online, offline, total, up, down, upSpeed, downSpeed, now, servers }: ServerOverviewProps) {
+export default function ServerOverview({ online, offline, total, up, down, upSpeed, downSpeed, now, servers, group }: ServerOverviewProps) {
   const { t } = useTranslation()
   const { status, setStatus } = useStatus()
   const { data: account } = useQuery({
@@ -137,7 +138,7 @@ export default function ServerOverview({ online, offline, total, up, down, upSpe
   const username = account?.logged_in ? account.username.trim() : ""
   const showMobileOverview = readShowMobileHomeOverview()
   const availability = total > 0 ? Math.round((online / total) * 1000) / 10 : null
-  const trafficSamples = useMemo(() => recordHomeTraffic(upSpeed, downSpeed, now), [downSpeed, now, upSpeed])
+  const trafficSamples = useMemo(() => recordHomeTraffic(upSpeed, downSpeed, now, group), [downSpeed, now, upSpeed, group])
   const windowMs = homeTrafficWindowMs(trafficSamples)
   const windowLabel = windowMs >= 15_000
     ? windowMs < 90_000

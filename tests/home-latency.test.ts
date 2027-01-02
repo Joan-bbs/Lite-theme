@@ -379,3 +379,28 @@ test("visitor batch budgets and missing history", async () => {
   assert.equal(summary.latency,4)
   assert.ok(buildProbeHealthBuckets(summary).every(b=>b.latency === null && b.packetLoss === null))
 })
+
+test("missing latency stays unknown even with partial loss, measured zero is valid", () => {
+  const sample = {entityId:"a", taskId:"1", taskName:"A", timestamp:300000, lossRatio:0.25, count:4}
+  for (const latency of [null, 0]) {
+    const task = summarizeHomeLatencySamples([{...sample, latency}]).a[0]
+    assert.equal(task.latency, latency)
+    assert.equal(task.latencyHistory.at(-1), latency)
+    assert.equal(task.packetLoss, 25)
+  }
+})
+
+test("isolate either failed batch and propagate authentication errors", async () => {
+  for (let count = 1; count <= 32; count++) {
+    const ids = Array.from({length:count}, (_,i) => String(i))
+    assert.deepEqual((await homeBatches(ids, async batch => batch)).flat(), ids)
+    for (const start of [0,24].filter(i => i < count)) {
+      const result = await homeBatches(ids, async batch => {
+        if (batch[0] === String(start)) throw Error("timeout")
+        return batch
+      }, error => assert.match(String(error), /timeout/))
+      assert.deepEqual(result.flat(), ids.filter((_,i) => i < start || i >= start + 24))
+    }
+  }
+  await assert.rejects(homeBatches(["a"], async () => {throw Error("auth")}, error => {throw error}), /auth/)
+})

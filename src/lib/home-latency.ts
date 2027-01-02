@@ -234,6 +234,7 @@ export function hourPacketFillPercent(input: { total?: number | null; valid?: nu
 }
 
 function finiteOrNull(value: unknown): number | null {
+  if (value == null || (typeof value === "string" && !value.trim())) return null
   const number = Number(value)
   return Number.isFinite(number) ? number : null
 }

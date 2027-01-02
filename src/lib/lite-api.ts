@@ -374,7 +374,12 @@ interface PublicPingMetricStatsResponse {
 }
 
 const HOME_BUCKET_SERIES_TTL_MS = 15_000
-let homeBucketSeriesCache: { key: string; savedAt: number; endMs: number | null; series: LiteMetricSeries[] } | null = null
+const homeBucketSeriesCache = new Map<string, { savedAt: number; data: LiteMetricResponse }>()
+
+function handleHomeBatchFailure(error: unknown) {
+  if (isRpcAuthLossError(error)) throw error
+  console.warn("部分节点的网络数据获取失败，将在下一轮刷新时重试", error)
+}
 
 export function homeLatencySamplesFromMetricSeries(
   seriesList: LiteMetricSeries[],
@@ -444,37 +449,36 @@ export function homeLatencySamplesFromMetricSeries(
 }
 
 async function fetchHomeBucketSeries(entityIds: string[]): Promise<{ endMs: number | null; series: LiteMetricSeries[] }> {
-  const key = [...entityIds].sort().join(",")
-  if (homeBucketSeriesCache && homeBucketSeriesCache.key === key && Date.now() - homeBucketSeriesCache.savedAt < HOME_BUCKET_SERIES_TTL_MS) {
-    return { endMs: homeBucketSeriesCache.endMs, series: homeBucketSeriesCache.series }
-  }
-
-  try {
-    const batches = await homeBatches(entityIds, batch => SharedClient().call<Record<string, unknown>, LiteMetricResponse>(
-      "public:queryMetrics",
-      {
-        metric_keys: [PING_LATENCY_METRIC, PING_LOSS_METRIC],
-        entity_ids: batch,
-        hours: HOME_LATENCY_WINDOW_HOURS,
-        downsample: true,
-        max_points: HOME_LATENCY_BUCKET_COUNT,
-        aggregation: "avg",
-        fill_empty: false,
-      },
-      { timeout: 15000 },
-    ))
-    const series = batches.flatMap(r => Array.isArray(r?.series) ? r.series.filter(item => item.entity_id) : [])
-    const parsedEnd = Date.parse(batches[0]?.end || "")
-    const endMs = Number.isFinite(parsedEnd) ? parsedEnd : null
-    homeBucketSeriesCache = { key, savedAt: Date.now(), endMs, series }
-    return { endMs, series }
-  } catch (error) {
-    if (isRpcAuthLossError(error)) throw error
-    if (homeBucketSeriesCache && homeBucketSeriesCache.key === key && Date.now() - homeBucketSeriesCache.savedAt < 60000) {
-      return { endMs: homeBucketSeriesCache.endMs, series: homeBucketSeriesCache.series }
+  const batches = await homeBatches(entityIds, async batch => {
+    const key = [...batch].sort().join(",")
+    const cached = homeBucketSeriesCache.get(key)
+    if (cached && Date.now() - cached.savedAt < HOME_BUCKET_SERIES_TTL_MS) return cached.data
+    try {
+      const data = await SharedClient().call<Record<string, unknown>, LiteMetricResponse>(
+        "public:queryMetrics",
+        {
+          metric_keys: [PING_LATENCY_METRIC, PING_LOSS_METRIC],
+          entity_ids: batch,
+          hours: HOME_LATENCY_WINDOW_HOURS,
+          downsample: true,
+          max_points: HOME_LATENCY_BUCKET_COUNT,
+          aggregation: "avg",
+          fill_empty: false,
+        },
+        { timeout: 15000 },
+      )
+      homeBucketSeriesCache.delete(key)
+      if (homeBucketSeriesCache.size >= 16) homeBucketSeriesCache.delete(homeBucketSeriesCache.keys().next().value!)
+      homeBucketSeriesCache.set(key, { savedAt: Date.now(), data })
+      return data
+    } catch (error) {
+      if (!isRpcAuthLossError(error) && cached && Date.now() - cached.savedAt < 60000) return cached.data
+      throw error
     }
-    return { endMs: null, series: [] }
-  }
+  }, handleHomeBatchFailure)
+  const series = batches.flatMap(r => Array.isArray(r?.series) ? r.series.filter(item => item.entity_id) : [])
+  const endMs = Math.max(...batches.map(r => Date.parse(r?.end || "")).filter(Number.isFinite))
+  return { endMs: Number.isFinite(endMs) ? endMs : null, series }
 }
 
 export async function fetchHomeLatency(entityIds: string[]): Promise<HomeLatencyByServer> {
@@ -490,7 +494,7 @@ export async function fetchHomeLatency(entityIds: string[]): Promise<HomeLatency
         max_points: HOME_LATENCY_BUCKET_COUNT,
       },
       { timeout: 15000 },
-    )),
+    ), handleHomeBatchFailure),
     fetchHomeBucketSeries(uniqueEntityIds),
     fetchPublicPingTasks(),
   ])

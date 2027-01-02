@@ -60,6 +60,7 @@ export default function Servers() {
     queryKey: ["server-group"],
     queryFn: () => fetchServerGroup(),
     staleTime: 60_000,
+    refetchInterval: 60_000,
     refetchOnWindowFocus: false,
   })
   const websocketData = parseLiteWebsocketMessage(lastMessage?.data)
@@ -104,8 +105,20 @@ export default function Servers() {
   }, [])
 
   useEffect(() => {
-    setCurrentGroup(sessionStorage.getItem("selectedGroup") || "All")
+    try {
+      setCurrentGroup(sessionStorage.getItem("selectedGroup") || "All")
+    } catch {
+      // Session storage may be unavailable in private browsing.
+    }
   }, [])
+
+  useEffect(() => {
+    if (!groupData?.success || currentGroup === "All") return
+    if (!groupData.data.some((item: ServerGroup) => item.group.name === currentGroup && item.servers?.length)) {
+      setCurrentGroup("All")
+      try { sessionStorage.removeItem("selectedGroup") } catch { /* storage disabled */ }
+    }
+  }, [currentGroup, groupData])
 
   useEffect(() => {
     let ticking = false
@@ -133,7 +146,7 @@ export default function Servers() {
 
   const handleGroupChange = (group: string) => {
     setCurrentGroup(group)
-    sessionStorage.setItem("selectedGroup", group)
+    try { sessionStorage.setItem("selectedGroup", group) } catch { /* storage disabled */ }
   }
 
   if (!connected && !lastMessage) {
@@ -150,9 +163,10 @@ export default function Servers() {
       ?.filter((item: ServerGroup) => item.servers?.some((serverId) => websocketData.servers.some((server) => server.id === serverId)))
       .map((item: ServerGroup) => item.group.name) || []),
   ]
+  const activeGroup = groupTabs.includes(currentGroup) ? currentGroup : "All"
   const groupedServers = websocketData.servers.filter((server) => {
-    if (currentGroup === "All") return true
-    return groupData?.data?.some((group: ServerGroup) => group.group.name === currentGroup && group.servers?.includes(server.id))
+    if (activeGroup === "All") return true
+    return groupData?.data?.some((group: ServerGroup) => group.group.name === activeGroup && group.servers?.includes(server.id))
   })
   const totalServers = groupedServers.length
   const onlineServers = groupedServers.filter((server) => formatLiteInfo(websocketData.now, server).online).length
@@ -178,6 +192,7 @@ export default function Servers() {
     <div className="w-full">
       {!connected && <div className="text-center text-sm text-amber-600" role="status">{t("statusStale")}</div>}
       <ServerOverview
+        group={activeGroup}
         total={totalServers}
         online={onlineServers}
         offline={offlineServers}
@@ -195,7 +210,7 @@ export default function Servers() {
             <span className="text-[11px] leading-none text-[#919EAB]">{t("home.serverCount", { count: filteredServers.length })}</span>
           </div>
           <div className="min-w-0 max-[967px]:col-span-2 max-[967px]:row-start-2">
-            <GroupSwitch tabs={groupTabs} currentTab={currentGroup} setCurrentTab={handleGroupChange} />
+            <GroupSwitch tabs={groupTabs} currentTab={activeGroup} setCurrentTab={handleGroupChange} />
           </div>
         </div>
         <Select
