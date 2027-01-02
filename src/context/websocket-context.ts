@@ -3,9 +3,11 @@ import { createContext } from "react"
 export interface WebSocketContextType {
   lastMessage: { data: string } | null
   connected: boolean
+  retrying: boolean
 }
 
 export const WebSocketContext = createContext<WebSocketContextType>({
   lastMessage: null,
   connected: false,
+  retrying: false,
 })

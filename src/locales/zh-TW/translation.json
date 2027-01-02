@@ -1,4 +1,6 @@
 {
+  "liveRetry": "正在重新連線…",
+  "liveStale": "正在重新連線，目前顯示上次更新的資料。",
   "all": "全部",
   "billingInfo": {
     "days": "天",

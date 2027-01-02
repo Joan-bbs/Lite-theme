@@ -50,7 +50,7 @@ function useHomeCardColumns() {
 export default function Servers() {
   const { t } = useTranslation()
   const { status } = useStatus()
-  const { lastMessage, connected } = useWebSocketContext()
+  const { lastMessage, connected, retrying } = useWebSocketContext()
   const cardColumns = useHomeCardColumns()
   const [currentGroup, setCurrentGroup] = useState("All")
   const themeSort = readThemeHomeSort()
@@ -137,7 +137,7 @@ export default function Servers() {
   }
 
   if (!connected && !lastMessage) {
-    return <Loader visible />
+    return retrying ? <p role="status" className="py-20 text-center text-sm">{t("liveRetry")}</p> : <Loader visible />
   }
 
   if (!websocketData) {
@@ -176,6 +176,7 @@ export default function Servers() {
     applyHomeProbeTaskOrder(uuid ? homeLatency[uuid] || [] : [], homeProbeOverrideIds(probeOverrides, uuid || ""))
   return (
     <div className="w-full">
+      {retrying && <p role="status" className="mb-2 text-center text-sm text-amber-700 dark:text-amber-300">{t("liveStale")}</p>}
       <ServerOverview
         total={totalServers}
         online={onlineServers}

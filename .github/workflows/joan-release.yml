@@ -31,4 +31,4 @@ jobs:
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           test "$tag" != "$latest"
           test "$(printf '%s\n' "$latest" "$tag" | sort -V | tail -n 1)" = "$tag"
-          gh release create "$tag" Lite-theme.zip SHA256SUMS --latest --target "$GITHUB_SHA" --title "Lite-theme $tag" --notes "修复跨时区、短月后的流量重置倒计时，复用时区格式化器。建议配合 Lite 2.4.4 使用，升级前请备份自定义文件。"
+          gh release create "$tag" Lite-theme.zip SHA256SUMS --latest --target "$GITHUB_SHA" --title "Lite-theme $tag" --notes "修复主页切回前台或网络恢复后数据停滞的问题。增加心跳应答、请求超时、过期响应保护和重连提示。"

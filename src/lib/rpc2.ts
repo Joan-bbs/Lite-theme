@@ -1,4 +1,4 @@
-import { notifyRpcAuthLoss, RpcAuthLossError, rpcErrorLooksLikeAuthLoss } from "./rpc-auth"
+import { isRpcAuthLossError, notifyRpcAuthLoss, RpcAuthLossError, rpcErrorLooksLikeAuthLoss } from "./rpc-auth.ts"
 
 /**
  * RPC2 客户端类
@@ -81,9 +81,11 @@ export class RPC2Client {
 
     this.setConnectionState(RPC2ConnectionState.CONNECTING);
 
+    let socket: WebSocket | undefined;
     try {
       const wsUrl = this.getWebSocketUrl();
       const ws = new WebSocket(wsUrl);
+      socket = ws;
       this.ws = ws;
       this.setupWebSocketHandlers();
 
@@ -106,13 +108,21 @@ export class RPC2Client {
           clearTimeout(timeout);
           ws.removeEventListener("open", handleOpen);
           ws.removeEventListener("error", handleError);
+          ws.removeEventListener("close", handleError);
         };
 
         ws.addEventListener("open", handleOpen, { once: true });
         ws.addEventListener("error", handleError, { once: true });
+        ws.addEventListener("close", handleError, { once: true });
       });
     } catch (error) {
-      this.setConnectionState(RPC2ConnectionState.ERROR);
+      if (socket && this.ws !== socket) throw error;
+      if (socket) {
+        this.ws = null;
+        socket.close();
+      }
+      this.setConnectionState(RPC2ConnectionState.DISCONNECTED);
+      if (this.options.autoReconnect && this.reconnectAttempts < this.options.maxReconnectAttempts) this.attemptReconnect();
       this.eventListeners.onError?.(error as Error);
       throw error;
     }
@@ -162,8 +172,9 @@ export class RPC2Client {
     }
 
     if (this.ws) {
-      this.ws.close();
+      const old = this.ws;
       this.ws = null;
+      old.close();
     }
 
     this.setConnectionState(RPC2ConnectionState.DISCONNECTED);
@@ -216,7 +227,13 @@ export class RPC2Client {
         timeout,
       });
 
-      this.sendMessage(request);
+      try {
+        this.sendMessage(request);
+      } catch (error) {
+        clearTimeout(timeout);
+        this.pendingRequests.delete(request.id!);
+        reject(error);
+      }
     });
   }
 
@@ -242,7 +259,7 @@ export class RPC2Client {
         body: JSON.stringify(request),
         credentials: "include",
         cache: "no-store",
-        signal: options.timeout ? AbortSignal.timeout(options.timeout) : undefined,
+        signal: AbortSignal.timeout(options.timeout ?? this.options.requestTimeout),
       });
 
       if (response.status === 401) {
@@ -296,6 +313,7 @@ export class RPC2Client {
         method: "POST",
         headers: this.options.headers,
         body: JSON.stringify(batchRequest),
+        signal: AbortSignal.timeout(this.options.requestTimeout),
         credentials: "include",
         cache: "no-store",
       });
@@ -348,7 +366,8 @@ export class RPC2Client {
     if (this.connectionState === RPC2ConnectionState.CONNECTED) {
       try {
         return await this.callViaWebSocket(method, params, options);
-      } catch {
+      } catch (error) {
+        if (isRpcAuthLossError(error) || (!this.options.autoConnect && !this.options.autoReconnect)) throw error;
         // 回退一次 HTTP
         return await this.callViaHTTP(method, params, options);
       }
@@ -365,16 +384,19 @@ export class RPC2Client {
   }
 
   private setupWebSocketHandlers(): void {
-    if (!this.ws) return;
+    const socket = this.ws;
+    if (!socket) return;
 
-    this.ws.onopen = () => {
+    socket.onopen = () => {
+      if (this.ws !== socket) return;
       this.setConnectionState(RPC2ConnectionState.CONNECTED);
       this.reconnectAttempts = 0;
       this.startHeartbeat(); // 启动心跳包
       this.eventListeners.onConnect?.();
     };
 
-    this.ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (this.ws !== socket) return;
       try {
         const data = JSON.parse(event.data);
         this.handleMessage(data);
@@ -384,8 +406,11 @@ export class RPC2Client {
       }
     };
 
-    this.ws.onclose = () => {
+    socket.onclose = () => {
+      if (this.ws !== socket) return;
       this.setConnectionState(RPC2ConnectionState.DISCONNECTED);
+      this.ws = null;
+      this.clearPendingRequests(new Error("WebSocket 已断开"));
       this.stopHeartbeat(); // 停止心跳包
       this.eventListeners.onDisconnect?.();
       
@@ -395,7 +420,8 @@ export class RPC2Client {
       }
     };
 
-    this.ws.onerror = (error) => {
+    socket.onerror = (error) => {
+      if (this.ws !== socket) return;
       console.error("WebSocket 错误:", error);
       this.eventListeners.onError?.(new Error("WebSocket 连接错误"));
     };
@@ -459,22 +485,24 @@ export class RPC2Client {
     // 先清理之前的心跳包定时器
     this.stopHeartbeat();
     
-    // 按配置的间隔发送心跳包
-    this.heartbeatInterval = setInterval(() => {
-      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        try {
-          // 发送心跳包作为通知请求（不期望响应）
-          const heartbeatRequest: JSONRPC2Request = {
-            jsonrpc: "2.0",
-            method: "rpc.ping",
-            params: { timestamp: Date.now() }
-          };
-          this.ws.send(JSON.stringify(heartbeatRequest));
-        } catch (error) {
-          console.warn("发送心跳包失败:", error);
-        }
-      }
-    }, this.options.heartbeatInterval);
+    this.heartbeatInterval = setInterval(() => this.probe(), this.options.heartbeatInterval);
+  }
+
+  // Check the exact socket that sent the probe. A late failure must not close its replacement.
+  probe(): void {
+    if (!this.options.autoConnect) return;
+    if (this.connectionState === RPC2ConnectionState.DISCONNECTED) {
+      this.autoConnect();
+      return;
+    }
+    const socket = this.ws;
+    if (!socket || this.connectionState !== RPC2ConnectionState.CONNECTED) return;
+    void this.callViaWebSocket("rpc.ping", undefined, { timeout: 5000 }).catch(() => {
+      if (this.ws !== socket) return;
+      this.closeSocket();
+      this.eventListeners.onDisconnect?.();
+      if (this.options.autoReconnect) this.attemptReconnect();
+    });
   }
 
   /**

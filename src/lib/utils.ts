@@ -665,8 +665,9 @@ function clearLiteNodesCache() {
   }
 }
 
-export const getLiteNodes = async (force = false) => {
-  if (force) {
+export const getLiteNodes = async (force = false, resume = false) => {
+  if (force || resume) {
+    if (resume) __nodesCachePromise__ = null
     clearLiteNodesCache()
   }
 
@@ -681,9 +682,13 @@ export const getLiteNodes = async (force = false) => {
   }
 
   // 建立并发锁（in-flight Promise）
-  __nodesCachePromise__ = SharedClient()
-    .call("common:getNodes")
+  const rpc = SharedClient()
+  const query = resume
+    ? rpc.callViaHTTP("common:getNodes", undefined, { timeout: 8000 })
+    : rpc.call("common:getNodes", undefined, { timeout: 6000 })
+  const pending: Promise<any> = query
     .then((res) => {
+      if (__nodesCachePromise__ !== pending) return res
       __nodesCache__ = res
       if (__nodesCacheTimer__) {
         clearTimeout(__nodesCacheTimer__)
@@ -696,13 +701,14 @@ export const getLiteNodes = async (force = false) => {
     })
     .catch((err) => {
       // 失败不污染缓存，下次可重试
-      clearLiteNodesCache()
+      if (__nodesCachePromise__ === pending) clearLiteNodesCache()
       throw err
     })
     .finally(() => {
       // 请求结束，释放并发锁
-      __nodesCachePromise__ = null
+      if (__nodesCachePromise__ === pending) __nodesCachePromise__ = null
     })
 
-  return __nodesCachePromise__
+  __nodesCachePromise__ = pending
+  return pending
 }

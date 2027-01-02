@@ -1,4 +1,6 @@
 {
+  "liveRetry": "再接続中…",
+  "liveStale": "再接続中です。前回のデータを表示しています。",
   "all": "すべて",
   "billingInfo": {
     "days": "日",

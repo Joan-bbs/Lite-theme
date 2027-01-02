@@ -1,4 +1,6 @@
 {
+  "liveRetry": "Reconnecting…",
+  "liveStale": "Reconnecting. Showing the last available data.",
   "all": "All",
   "billingInfo": {
     "days": "days",
