@@ -20,11 +20,11 @@ test("keeps the network chart canvas mounted during initial data loading", () =>
   assert.match(chartSource, /hasChartData \? "h-\[275px\] sm:h-\[350px\]" : "h-\[188px\] sm:h-\[250px\]"/)
 })
 
-test("only loads and refetches monitor data while the network tab is visible", () => {
-  assert.match(chartSource, /enabled:\s*show/)
+test("prefetches monitor data on the detail page and only refetches while the network tab is visible", () => {
+  assert.match(chartSource, /enabled:\s*true/)
   assert.match(chartSource, /refetchOnWindowFocus:\s*show && pauseHiddenRefresh\(\) \? "always" : false/)
   assert.match(chartSource, /refetchInterval:\s*show\s*\?/)
-  assert.doesNotMatch(chartSource, /enabled:\s*true/)
+  assert.doesNotMatch(chartSource, /enabled:\s*show/)
 })
 
 test("does not treat the open right edge as a missing band while the page sits idle", () => {

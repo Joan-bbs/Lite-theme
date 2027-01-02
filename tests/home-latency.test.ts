@@ -217,7 +217,7 @@ test("homepage probes render as C-2 telemetry health rails inside a rounded well
   assert.match(css, /\.lite-server-card__quota \{[\s\S]*?border-top:\s*1px solid var\(--card-line\)/)
   assert.match(css, /\.lite-server-card__quality \{[\s\S]*flex:\s*0 0 auto/)
   assert.match(css, /\.lite-server-card__bottom \{[\s\S]*margin-top:\s*auto/)
-  assert.equal(api.match(/entity_ids:\s*batch/g)?.length, 2)
+  assert.match(api, /entity_ids:\s*entityIds/)
   assert.match(api, /max_points:\s*HOME_LATENCY_BUCKET_COUNT/)
   assert.match(card, /h-full/)
   assert.match(home, /items-stretch/)
@@ -284,7 +284,7 @@ test("gracefully degrades 12-bucket bars from summary stats before bucket series
     interval: 60,
   })
   assert.equal(singlePointSteady.length, 12)
-  assert.ok(singlePointSteady.filter(item => item.tone === "green").length === 1)
+  assert.ok(singlePointSteady.every((item) => item.tone === "green"))
 
   const partialWindowWithLoss = buildProbeHealthBuckets({
     latency: 120,
@@ -295,7 +295,7 @@ test("gracefully degrades 12-bucket bars from summary stats before bucket series
     valid: 18,
     interval: 60,
   })
-  assert.equal(partialWindowWithLoss.filter((item) => item.tone === "empty").length, 11)
+  assert.equal(partialWindowWithLoss.filter((item) => item.tone === "empty").length, 8)
   assert.ok(partialWindowWithLoss.some((item) => item.tone === "coral"))
 })
 
@@ -365,42 +365,4 @@ test("two-task probes stack to one per row when a neighbor in the same row alrea
 
   assert.equal(homeProbeShouldStack([2, 4], 0, 1), false)
   assert.equal(homeProbeShouldStack([1, 4], 0, 4), false)
-})
-
-import { homeBatches } from "../src/lib/home-batches.ts"
-test("visitor batch budgets and missing history", async () => {
-  for (const count of [0, 32, 33, 64, 65, 100]) {
-    const ids = Array.from({length: count}, (_,i)=>String(i))
-    const batches = await homeBatches(ids, async batch => batch)
-    assert.ok(batches.every(b=>b.length * 2 <= 64))
-    assert.deepEqual(batches.flat(), ids)
-  }
-  const summary = mapPingStatsToHomeLatency([{entity_id:"a", task_id:"1", latest:4, total:720, loss:1.39}]).a[0]
-  assert.equal(summary.latency,4)
-  assert.ok(buildProbeHealthBuckets(summary).every(b=>b.latency === null && b.packetLoss === null))
-})
-
-test("missing latency stays unknown even with partial loss, measured zero is valid", () => {
-  const sample = {entityId:"a", taskId:"1", taskName:"A", timestamp:300000, lossRatio:0.25, count:4}
-  for (const latency of [null, 0]) {
-    const task = summarizeHomeLatencySamples([{...sample, latency}]).a[0]
-    assert.equal(task.latency, latency)
-    assert.equal(task.latencyHistory.at(-1), latency)
-    assert.equal(task.packetLoss, 25)
-  }
-})
-
-test("isolate either failed batch and propagate authentication errors", async () => {
-  for (let count = 1; count <= 32; count++) {
-    const ids = Array.from({length:count}, (_,i) => String(i))
-    assert.deepEqual((await homeBatches(ids, async batch => batch)).flat(), ids)
-    for (const start of [0,24].filter(i => i < count)) {
-      const result = await homeBatches(ids, async batch => {
-        if (batch[0] === String(start)) throw Error("timeout")
-        return batch
-      }, error => assert.match(String(error), /timeout/))
-      assert.deepEqual(result.flat(), ids.filter((_,i) => i < start || i >= start + 24))
-    }
-  }
-  await assert.rejects(homeBatches(["a"], async () => {throw Error("auth")}, error => {throw error}), /auth/)
 })

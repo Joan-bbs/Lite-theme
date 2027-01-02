@@ -1,5 +1,5 @@
 import { ToggleButton, ToggleButtonGroup } from "@mui/material"
-import { FocusEvent, MouseEvent } from "react"
+import { FocusEvent, MouseEvent, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 
 const GROUP_RADIUS_PX = 8
@@ -16,6 +16,11 @@ export default function GroupSwitch({
   setCurrentTab: (tab: string) => void
 }) {
   const { t } = useTranslation()
+
+  useEffect(() => {
+    const savedGroup = sessionStorage.getItem("selectedGroup")
+    if (savedGroup && tabs.includes(savedGroup)) setCurrentTab(savedGroup)
+  }, [setCurrentTab, tabs])
 
   const handleChange = (_event: MouseEvent<HTMLElement>, value: string | null) => {
     if (value) setCurrentTab(value)

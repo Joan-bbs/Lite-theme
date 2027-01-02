@@ -56,9 +56,3 @@ test("overlays swap percent and connection counts on the same timeline", () => {
   assert.equal(points[1].tcp, null)
   assert.equal(points[1].udp, 17)
 })
-
-test("preserve gaps and distinguish measured zero", () => {
-  const values = [{time:1,value:null},{time:2,value:0}]
-  const points = mergeResourceSeries(values,values,values,{memTotal:1,diskTotal:1,swapTotal:1},{tcp:values})
-  assert.deepEqual(points.map(p=>[p.cpu,p.memory,p.storage,p.tcp]), [[null,null,null,null],[0,0,0,0]])
-})

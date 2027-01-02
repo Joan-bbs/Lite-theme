@@ -18,13 +18,11 @@ function liveStatusStorage(): Storage | null {
 export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [lastMessage, setLastMessage] = useState<{ data: string } | null>(() => readLiveStatusCache(liveStatusStorage()))
   const [connected, setConnected] = useState(false)
-  const expires = useRef<number | undefined>(undefined)
   const activeRef = useRef(false)
   const requestRunningRef = useRef(false)
   const intervalIdRef = useRef<number | null>(null)
 
   const stopPolling = useCallback(() => {
-    window.clearTimeout(expires.current)
     activeRef.current = false
     if (intervalIdRef.current != null) {
       window.clearInterval(intervalIdRef.current)
@@ -38,18 +36,14 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     try {
       const rpc2 = SharedClient()
-      const [nodes, status] = await Promise.all([getLiteNodes(false), rpc2.call("common:getNodesLatestStatus", undefined, { timeout: 15000 })])
+      const [nodes, status] = await Promise.all([getLiteNodes(false), rpc2.call("common:getNodesLatestStatus")])
       if (!activeRef.current) return
 
       const message = { data: JSON.stringify(normalizeLiteServerStatus(status, nodes)) }
       writeLiveStatusCache(liveStatusStorage(), message.data)
       setLastMessage(message)
       setConnected(true)
-      window.clearTimeout(expires.current)
-      expires.current = window.setTimeout(() => setConnected(false), Math.max(15000, readRefreshSeconds("LiveRefreshSeconds") * 3000))
     } catch (error) {
-      if (!activeRef.current) return
-      setConnected(false)
       if (isRpcAuthLossError(error)) {
         stopPolling()
         try {

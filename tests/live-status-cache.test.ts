@@ -48,11 +48,3 @@ test("ignores stale or invalid live status snapshots", () => {
   storage.setItem("lite-live-status-v1", JSON.stringify({ savedAt: 200_000, data: JSON.stringify({ now: 1, servers: "nope" }) }))
   assert.equal(readLiveStatusCache(storage, 210_000), null)
 })
-
-test("both polling requests have deadlines including HTTP fallback", async () => {
-  const { readFileSync } = await import("node:fs")
-  const provider = readFileSync(new URL("../src/context/websocket-provider.tsx", import.meta.url), "utf8")
-  const nodes = readFileSync(new URL("../src/lib/utils.ts", import.meta.url), "utf8")
-  assert.ok(provider.includes('call("common:getNodesLatestStatus", undefined, { timeout: 15000 })'))
-  assert.ok(nodes.includes('call("common:getNodes", undefined, { timeout: 15000 })'))
-})

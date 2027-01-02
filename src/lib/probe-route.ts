@@ -4,7 +4,6 @@ export type ProbeTaskRank = {
   averageDelay?: number | null
   packetLoss: number | null
   availability: number | null
-  stale?: boolean
   healthy: boolean
 }
 
@@ -18,7 +17,7 @@ function delayRank(value: number | null | undefined): number {
 
 export function pickBestProbeTask<T extends ProbeTaskRank>(summaries: T[]): T | undefined {
   return [...summaries]
-    .filter((summary) => !summary.stale && summary.healthy && summary.currentDelay !== null)
+    .filter((summary) => summary.healthy && summary.currentDelay !== null)
     .sort((left, right) => {
       const lossDelta = lossRank(left.packetLoss) - lossRank(right.packetLoss)
       if (lossDelta !== 0) return lossDelta
@@ -38,10 +37,10 @@ export const PROBE_ROUTE_DEGRADED_LOSS_PERCENT = 5
 
 export function evaluateProbeRouteStatus(
   bestTask: ProbeTaskRank | undefined,
-  summaries: ReadonlyArray<{ stale?: boolean; samples?: number; packetLoss?: number | null; availability?: number | null }> = [],
+  summaries: ReadonlyArray<{ samples?: number; packetLoss?: number | null; availability?: number | null }> = [],
 ): ProbeRouteStatusView {
   if (!bestTask) {
-    const hasOutageSamples = summaries.filter(item => !item.stale).some(
+    const hasOutageSamples = summaries.some(
       (item) =>
         (typeof item.samples === "number" && item.samples > 0) ||
         item.packetLoss === 100 ||

@@ -74,7 +74,7 @@ test("uses one resolved server ID for overview, realtime charts and ping charts"
   const card = readFileSync(new URL("../src/components/ServerCard.tsx", import.meta.url), "utf8")
   assert.match(card, /navigate\(`\/server\/\$\{serverInfo\.uuid \|\| serverInfo\.id\}\?view=network&ping_task=\$\{encodeURIComponent\(taskId\)\}`\)/)
   assert.match(page, /<ServerDetailOverview[\s\S]*server_id=\{serverId\}/)
-  assert.match(page, /<ServerDetailChart server_id=\{serverId\} show=\{currentTab === tabs\[0\]\} key=\{serverId\}/)
+  assert.match(page, /<ServerDetailChart server_id=\{serverId\} show=\{currentTab === tabs\[0\]\}/)
   assert.match(page, /<NetworkChart[\s\S]*server_id=\{serverId\}[\s\S]*initialMonitorId=\{pingTaskId\}/)
   assert.match(overview, /size="lg"/)
   assert.match(overview, /<MenuItem[\s\S]*w-3 shrink-0[\s\S]*<Check[\s\S]*<ServerFlag/)

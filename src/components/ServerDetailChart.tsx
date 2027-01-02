@@ -1,4 +1,3 @@
-import { freshReport } from "@/lib/chart-samples"
 import { readRefreshSeconds, readThemeBoolean, pauseHiddenRefresh } from "@/lib/theme-config"
 import HistoryTimePills from "@/components/HistoryTimePills"
 import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
@@ -270,7 +269,7 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
     swapTotal: server?.host.swap_total || 0,
   }
 
-  const { data: history = [], isPending, isError: historyError, refetch: retryHistory } = useQuery({
+  const { data: history = [], isPending } = useQuery({
     queryKey: ["resource-history", server_id, hours, totals.memTotal, totals.diskTotal, totals.swapTotal],
     queryFn: () => fetchResourceHistory(server_id, hours, totals),
     enabled: show && !!server,
@@ -283,11 +282,13 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
 
   const chartData = useMemo(() => {
     const points: ResourceHistoryPoint[] = [...history]
-    if (connected && server && websocketData) {
+    if (server && websocketData) {
       const info = formatLiteInfo(websocketData.now, server)
       const latest = points.at(-1)
-      const stamp = freshReport(info.online, server.last_active || "", websocketData.now, LIVE_HOURS * 3600000)
-      if (stamp !== null && (!latest || latest.timeStamp < stamp)) {
+      const live = hours === LIVE_HOURS
+      const stamp = live ? Date.parse(server.last_active || "") : websocketData.now
+      const fresh = !live || (info.online && stamp >= websocketData.now - LIVE_HOURS * 3600000)
+      if (fresh && (!latest || latest.timeStamp < stamp)) {
         points.push({
           timeStamp: stamp,
           cpu: info.cpu,
@@ -300,7 +301,7 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
       }
     }
     return points
-  }, [history, server, websocketData, hours, connected])
+  }, [history, server, websocketData, hours])
   const trafficSamples = useMemo(() => {
     if (!server || !websocketData) return []
     const view = liveTrafficView(formatLiteInfo(websocketData.now, server).online, server.state.net_out_speed / 1024 / 1024, server.state.net_in_speed / 1024 / 1024)
@@ -339,17 +340,17 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
             <div>
               <h2 id="traffic-title">{t("serverDetail.liveTraffic")}</h2>
             </div>
-            <span className={cn("lite-live-dot", (!connected || !liveView.live) && "is-offline")}>{!connected ? t("statusStale") : liveView.live ? t("serverDetail.liveUpdating") : t("serverDetail.liveOffline")}</span>
+            <span className={cn("lite-live-dot", !liveView.live && "is-offline")}>{liveView.live ? t("serverDetail.liveUpdating") : t("serverDetail.liveOffline")}</span>
           </header>
           <div className="lite-speed-pair">
             <div>
               <span className="lite-speed-pair__label is-up">↑ {t("serverDetail.upload")}</span>
-              <SpeedMeasure text={connected ? formatSpeed(liveView.up) : "--"} />
+              <SpeedMeasure text={formatSpeed(liveView.up)} />
               <p>{t("serverDetail.cumulative")} {formatBytes(info.net_out_transfer)}</p>
             </div>
             <div>
               <span className="lite-speed-pair__label is-down">↓ {t("serverDetail.download")}</span>
-              <SpeedMeasure text={connected ? formatSpeed(liveView.down) : "--"} />
+              <SpeedMeasure text={formatSpeed(liveView.down)} />
               <p>{t("serverDetail.cumulative")} {formatBytes(info.net_in_transfer)}</p>
             </div>
           </div>
@@ -470,7 +471,6 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
         <header className="lite-history-heading">
           <h2 id="resource-history-title">{t("serverDetail.resourceTrend")}</h2>
           <div className="lite-history-controls">
-            {historyError && <button type="button" role="alert" onClick={() => void retryHistory()}>{t("monitor.loadError")} · {t("monitor.retry")}</button>}
             <HistoryTimePills hours={hours} onChange={setHours} />
           </div>
         </header>

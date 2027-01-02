@@ -60,7 +60,6 @@ export default function Servers() {
     queryKey: ["server-group"],
     queryFn: () => fetchServerGroup(),
     staleTime: 60_000,
-    refetchInterval: 60_000,
     refetchOnWindowFocus: false,
   })
   const websocketData = parseLiteWebsocketMessage(lastMessage?.data)
@@ -105,20 +104,8 @@ export default function Servers() {
   }, [])
 
   useEffect(() => {
-    try {
-      setCurrentGroup(sessionStorage.getItem("selectedGroup") || "All")
-    } catch {
-      // Session storage may be unavailable in private browsing.
-    }
+    setCurrentGroup(sessionStorage.getItem("selectedGroup") || "All")
   }, [])
-
-  useEffect(() => {
-    if (!groupData?.success || currentGroup === "All") return
-    if (!groupData.data.some((item: ServerGroup) => item.group.name === currentGroup && item.servers?.length)) {
-      setCurrentGroup("All")
-      try { sessionStorage.removeItem("selectedGroup") } catch { /* storage disabled */ }
-    }
-  }, [currentGroup, groupData])
 
   useEffect(() => {
     let ticking = false
@@ -146,7 +133,7 @@ export default function Servers() {
 
   const handleGroupChange = (group: string) => {
     setCurrentGroup(group)
-    try { sessionStorage.setItem("selectedGroup", group) } catch { /* storage disabled */ }
+    sessionStorage.setItem("selectedGroup", group)
   }
 
   if (!connected && !lastMessage) {
@@ -163,10 +150,9 @@ export default function Servers() {
       ?.filter((item: ServerGroup) => item.servers?.some((serverId) => websocketData.servers.some((server) => server.id === serverId)))
       .map((item: ServerGroup) => item.group.name) || []),
   ]
-  const activeGroup = groupTabs.includes(currentGroup) ? currentGroup : "All"
   const groupedServers = websocketData.servers.filter((server) => {
-    if (activeGroup === "All") return true
-    return groupData?.data?.some((group: ServerGroup) => group.group.name === activeGroup && group.servers?.includes(server.id))
+    if (currentGroup === "All") return true
+    return groupData?.data?.some((group: ServerGroup) => group.group.name === currentGroup && group.servers?.includes(server.id))
   })
   const totalServers = groupedServers.length
   const onlineServers = groupedServers.filter((server) => formatLiteInfo(websocketData.now, server).online).length
@@ -174,8 +160,8 @@ export default function Servers() {
   const onlineOnly = groupedServers.filter((server) => formatLiteInfo(websocketData.now, server).online)
   const up = onlineOnly.reduce((total, server) => total + (server.state?.net_out_transfer || 0), 0)
   const down = onlineOnly.reduce((total, server) => total + (server.state?.net_in_transfer || 0), 0)
-  const upSpeed = onlineOnly.reduce((total, server) => total + ((server.state?.net_out_speed || 0) / 1024 / 1024), 0)
-  const downSpeed = onlineOnly.reduce((total, server) => total + ((server.state?.net_in_speed || 0) / 1024 / 1024), 0)
+  const upSpeed = onlineOnly.reduce((total, server) => total + ((server.state?.net_out_speed || 0) / 1000 / 1000), 0)
+  const downSpeed = onlineOnly.reduce((total, server) => total + ((server.state?.net_in_speed || 0) / 1000 / 1000), 0)
   const regionServers = groupedServers.map((server) => {
     const info = formatLiteInfo(websocketData.now, server)
     return { country_code: info.country_code, online: info.online, cpu: info.cpu, mem: info.mem, tcp: info.tcp, udp: info.udp, cpu_cores: info.cpu_cores, mem_total: info.mem_total, mem_used: server.state?.mem_used || 0, disk_total: info.disk_total, disk_used: server.state?.disk_used || 0 }
@@ -190,9 +176,7 @@ export default function Servers() {
     applyHomeProbeTaskOrder(uuid ? homeLatency[uuid] || [] : [], homeProbeOverrideIds(probeOverrides, uuid || ""))
   return (
     <div className="w-full">
-      {!connected && <div className="text-center text-sm text-amber-600" role="status">{t("statusStale")}</div>}
       <ServerOverview
-        group={activeGroup}
         total={totalServers}
         online={onlineServers}
         offline={offlineServers}
@@ -210,7 +194,7 @@ export default function Servers() {
             <span className="text-[11px] leading-none text-[#919EAB]">{t("home.serverCount", { count: filteredServers.length })}</span>
           </div>
           <div className="min-w-0 max-[967px]:col-span-2 max-[967px]:row-start-2">
-            <GroupSwitch tabs={groupTabs} currentTab={activeGroup} setCurrentTab={handleGroupChange} />
+            <GroupSwitch tabs={groupTabs} currentTab={currentGroup} setCurrentTab={handleGroupChange} />
           </div>
         </div>
         <Select

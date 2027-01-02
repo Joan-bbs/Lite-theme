@@ -1,6 +1,5 @@
 "use client"
 
-import { chartMonitors, probeIsCurrent, probeLoss } from "@/lib/chart-samples"
 import FitTaskChips from "@/components/FitTaskChips"
 import HistoryTimePills from "@/components/HistoryTimePills"
 import NetworkTaskPicker from "@/components/NetworkTaskPicker"
@@ -15,7 +14,7 @@ import { retainFocusedTasks, toggleFocusedTask, visibleProbeTasks } from "@/lib/
 import { clampPage, compactPageList, filterTasksByName, pageCount, paginateItems, unionTaskNames } from "@/lib/probe-task-picker"
 import { selectedTaskSampleCount } from "@/lib/probe-samples"
 import { evaluateProbeRouteStatus, pickBestProbeTask } from "@/lib/probe-route"
-import { monitorNameForId, nextActiveCharts, taskSelection } from "@/lib/probe-chart-selection"
+import { monitorNameForId, nextActiveCharts } from "@/lib/probe-chart-selection"
 import { MONITOR_STALE_TIME_MS, monitorQueryKey } from "@/lib/prefetch-monitor"
 import { monitorsFromHomeLatency } from "@/lib/ping-display"
 import { readDefaultProbeChartHours, readRefreshSeconds, readThemeBoolean, pauseHiddenRefresh } from "@/lib/theme-config"
@@ -51,7 +50,62 @@ interface ResultItem {
   [key: string]: number | null
 }
 
+/**
+ * Helper method to calculate packet loss from delay data
+ */
+const calculatePacketLoss = (delays: Array<number | null>): number[] => {
+  if (!delays || delays.length === 0) return []
 
+  const packetLossRates: number[] = []
+  const windowSize = Math.min(10, Math.max(3, Math.floor(delays.length / 10)))
+  const timeoutThreshold = 3000
+  const extremeDelayThreshold = 10000
+
+  for (let i = 0; i < delays.length; i++) {
+    const currentDelay = delays[i]
+    let lossRate = 0
+
+    if (currentDelay === 0 || currentDelay === null || currentDelay === undefined) {
+      lossRate = 100
+    } else if (currentDelay >= extremeDelayThreshold) {
+      lossRate = Math.min(95, 60 + (currentDelay - extremeDelayThreshold) / 1000)
+    } else if (currentDelay >= timeoutThreshold) {
+      lossRate = Math.min(50, (currentDelay - timeoutThreshold) / 200)
+    } else {
+      const start = Math.max(0, i - Math.floor(windowSize / 2))
+      const end = Math.min(delays.length, i + Math.ceil(windowSize / 2))
+      const windowDelays = delays.slice(start, end).filter((delay): delay is number => delay !== null && delay > 0)
+
+      if (windowDelays.length > 2) {
+        const mean = windowDelays.reduce((sum, d) => sum + d, 0) / windowDelays.length
+        const variance = windowDelays.reduce((sum, d) => sum + (d - mean) ** 2, 0) / windowDelays.length
+        const standardDeviation = Math.sqrt(variance)
+        const coefficientOfVariation = standardDeviation / mean
+
+        if (coefficientOfVariation > 0.8) {
+          lossRate = Math.min(25, coefficientOfVariation * 15)
+        } else if (coefficientOfVariation > 0.5) {
+          lossRate = Math.min(10, coefficientOfVariation * 8)
+        } else if (coefficientOfVariation > 0.3) {
+          lossRate = Math.min(5, coefficientOfVariation * 5)
+        }
+
+        if (currentDelay > mean * 2.5) {
+          lossRate += Math.min(15, (currentDelay / mean - 2.5) * 10)
+        }
+      }
+    }
+
+    if (i > 0) {
+      const alpha = 0.3
+      lossRate = alpha * lossRate + (1 - alpha) * packetLossRates[i - 1]
+    }
+
+    packetLossRates.push(Math.max(0, Math.min(100, lossRate)))
+  }
+
+  return packetLossRates.map((rate) => Number(rate.toFixed(2)))
+}
 
 type MonitorPoint = ServerMonitorChart[string][number]
 
@@ -64,7 +118,6 @@ type MonitorTaskSummary = {
   lastUpdated: number | null
   firstTime: number | null
   samples: number
-  stale: boolean
   healthy: boolean
 }
 
@@ -72,10 +125,9 @@ function finiteMetric(value: number | null | undefined): value is number {
   return value !== null && value !== undefined && Number.isFinite(value)
 }
 
-function summarizeMonitorTask(name: string, points: MonitorPoint[], now: number, interval?: number | null, bucketMs?: number): MonitorTaskSummary {
+function summarizeMonitorTask(name: string, points: MonitorPoint[]): MonitorTaskSummary {
   const latest = points.at(-1)
-  const stale = !!latest && !probeIsCurrent(latest.created_at, now, interval, bucketMs)
-  const currentDelay = !stale && finiteMetric(latest?.avg_delay) ? latest.avg_delay : null
+  const currentDelay = finiteMetric(latest?.avg_delay) ? latest.avg_delay : null
   let weightedLoss = 0
   let samples = 0
 
@@ -102,7 +154,6 @@ function summarizeMonitorTask(name: string, points: MonitorPoint[], now: number,
     lastUpdated: latest?.created_at || null,
     firstTime: points[0]?.created_at ?? null,
     samples,
-    stale,
     healthy: currentDelay !== null && (packetLoss === null || packetLoss < 100),
   }
 }
@@ -170,14 +221,14 @@ export function NetworkChart({ server_id, show, initialMonitorId }: { server_id:
     queryKey: monitorQueryKey(server_id, hours),
     queryFn: () => fetchMonitor(server_id, hours),
     placeholderData: hours === LIVE_HOURS ? undefined : (previous) => previous ?? homePlaceholder,
-    enabled: show,
+    enabled: true,
     refetchOnWindowFocus: show && pauseHiddenRefresh() ? "always" : false,
     refetchIntervalInBackground: !pauseHiddenRefresh(),
     refetchInterval: show ? historyRefetchMs(hours, readRefreshSeconds("NetworkRefreshSeconds"), readThemeBoolean("SmartHistoryRefresh", true)) : false,
     staleTime: hours === LIVE_HOURS ? 0 : MONITOR_STALE_TIME_MS,
   })
 
-  const monitorRecords = useMemo(() => chartMonitors(monitorData?.data ?? []), [monitorData])
+  const monitorRecords = monitorData?.data || []
   const hasTasks = monitorRecords.length > 0
   const hasSamples = monitorRecords.some((monitor) => monitor.created_at.length > 0)
   const waitingForChart = isFetching && !hasSamples
@@ -219,7 +270,6 @@ export function NetworkChart({ server_id, show, initialMonitorId }: { server_id:
 
   return (
     <NetworkChartClient
-      taskIds={new Map(monitorRecords.map(row => [row.monitor_name, String(row.monitor_id)]))}
       chartDataKey={chartDataKey}
       chartConfig={initChartConfig}
       chartData={transformedData}
@@ -228,7 +278,6 @@ export function NetworkChart({ server_id, show, initialMonitorId }: { server_id:
       taskIntervals={taskIntervals}
       bucketMsByTask={bucketMsByTask}
       hours={hours}
-      visible={show}
       fetchedAt={dataUpdatedAt}
       isLoading={isLoading}
       isEmpty={isEmpty}
@@ -241,7 +290,6 @@ export function NetworkChart({ server_id, show, initialMonitorId }: { server_id:
 }
 
 export const NetworkChartClient = React.memo(function NetworkChart({
-  taskIds,
   chartDataKey,
   chartConfig,
   chartData,
@@ -250,7 +298,6 @@ export const NetworkChartClient = React.memo(function NetworkChart({
   taskIntervals,
   bucketMsByTask,
   hours,
-  visible,
   fetchedAt,
   isLoading,
   isEmpty,
@@ -259,7 +306,6 @@ export const NetworkChartClient = React.memo(function NetworkChart({
   onHoursChange,
   onRetry,
 }: {
-  taskIds: Map<string, string>
   chartDataKey: string[]
   chartConfig: ChartConfig
   chartData: ServerMonitorChart
@@ -268,7 +314,6 @@ export const NetworkChartClient = React.memo(function NetworkChart({
   taskIntervals: Record<string, number | null | undefined>
   bucketMsByTask: Record<string, number>
   hours: number
-  visible?: boolean
   fetchedAt: number
   isLoading: boolean
   isEmpty: boolean
@@ -286,9 +331,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
 
   const forcePeakCutEnabled = (window.ForcePeakCutEnabled as boolean) ?? false
 
-  const [selectedIds, setSelectedIds] = React.useState<string[]>([])
-  const activeCharts = useMemo(() => taskSelection(selectedIds, taskIds, true), [selectedIds, taskIds])
-  const setActiveCharts = useCallback((names: string[]) => setSelectedIds(taskSelection(names, taskIds, false)), [taskIds])
+  const [activeCharts, setActiveCharts] = React.useState<string[]>(() => (initialChart ? [initialChart] : []))
   const [pickerOpen, setPickerOpen] = React.useState(false)
   const [pickerAnchor, setPickerAnchor] = React.useState<HTMLElement | null>(null)
   const [draftCharts, setDraftCharts] = React.useState<string[]>([])
@@ -301,21 +344,21 @@ export const NetworkChartClient = React.memo(function NetworkChart({
   const appliedInitialChart = React.useRef<string | undefined>(undefined)
   const activeChartsRef = React.useRef<string[]>([])
   activeChartsRef.current = activeCharts
-  const isPeakEnabled = hours !== LIVE_HOURS && forcePeakCutEnabled
+  const isPeakEnabled = forcePeakCutEnabled
 
   React.useEffect(() => {
     const next = nextActiveCharts({
-      chartDataKey: taskSelection(chartDataKey, taskIds, false),
-      initialChart: initialChart ? taskIds.get(initialChart) : undefined,
+      chartDataKey,
+      initialChart,
       initializedSignature: initializedChartKeys.current,
       appliedInitial: appliedInitialChart.current,
-      previous: selectedIds,
+      previous: activeChartsRef.current,
     })
     if (next.skip) return
     initializedChartKeys.current = next.signature
     appliedInitialChart.current = next.appliedInitial
-    setSelectedIds(next.charts)
-  }, [chartDataKey, initialChart, taskIds, selectedIds])
+    setActiveCharts(next.charts)
+  }, [chartDataKey, initialChart])
 
   const visibleCharts = useMemo(
     () => visibleProbeTasks(activeCharts, focusedTasks),
@@ -336,7 +379,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
     })
   }, [])
 
-  const selectAllCharts = useCallback(() => setActiveCharts([...chartDataKey]), [chartDataKey, setActiveCharts])
+  const selectAllCharts = useCallback(() => setActiveCharts([...chartDataKey]), [chartDataKey])
 
   const openPicker = useCallback((anchor?: HTMLElement | null) => {
     setDraftCharts([...activeChartsRef.current])
@@ -360,7 +403,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
     }
     setTablePage(1)
     closePicker()
-  }, [chartDataKey, closePicker, draftCharts, selectAllCharts, setActiveCharts])
+  }, [chartDataKey, closePicker, draftCharts, selectAllCharts])
 
   const getColorByIndex = useCallback(
     (chart: string) => {
@@ -370,16 +413,9 @@ export const NetworkChartClient = React.memo(function NetworkChart({
     [chartDataKey],
   )
 
-  const [clock, setClock] = React.useState(() => Date.now())
-  React.useEffect(() => {
-    if (visible === false) return
-    setClock(Date.now())
-    const timer = window.setInterval(() => setClock(Date.now()), 5000)
-    return () => window.clearInterval(timer)
-  }, [visible])
   const taskSummaries = useMemo(
-    () => chartDataKey.map((name) => summarizeMonitorTask(name, chartData[name] || [], Math.max(clock, fetchedAt), taskIntervals[name], bucketMsByTask[name])),
-    [chartData, chartDataKey, clock, fetchedAt, taskIntervals, bucketMsByTask],
+    () => chartDataKey.map((name) => summarizeMonitorTask(name, chartData[name] || [])),
+    [chartData, chartDataKey],
   )
 
   const selectedTaskSummaries = useMemo(
@@ -1128,12 +1164,14 @@ const transformData = (data: LiteMonitor[]) => {
       monitorData[monitorName] = []
     }
 
+    // Calculate packet loss from delay data if not provided
+    const packetLoss = item.packet_loss || calculatePacketLoss(item.avg_delay)
 
     for (let i = 0; i < item.created_at.length; i++) {
       monitorData[monitorName].push({
         created_at: item.created_at[i],
         avg_delay: item.avg_delay[i],
-        packet_loss: probeLoss(item, i),
+        packet_loss: packetLoss[i],
         sample_count: item.sample_count?.[i],
         lost: item.lost?.[i],
       })
@@ -1146,12 +1184,32 @@ const transformData = (data: LiteMonitor[]) => {
 const formatData = (rawData: LiteMonitor[]) => {
   const result: { [time: number]: ResultItem } = {}
 
-  for (const item of rawData) {
-    item.created_at.forEach((time, i) => {
-      const row = result[time] ??= { created_at: time }
-      row[item.monitor_name] = item.avg_delay[i] ?? null
-      row[item.monitor_name + "_packet_loss"] = probeLoss(item, i) ?? null
+  const allTimes = new Set<number>()
+  rawData.forEach((item) => {
+    item.created_at.forEach((time) => allTimes.add(time))
+  })
+
+  const allTimeArray = Array.from(allTimes).sort((a, b) => a - b)
+
+  rawData.forEach((item) => {
+    const { monitor_name, created_at, avg_delay } = item
+
+    // Calculate packet loss if not provided
+    const packetLoss = item.packet_loss || calculatePacketLoss(avg_delay)
+
+    allTimeArray.forEach((time) => {
+      if (!result[time]) {
+        result[time] = { created_at: time }
+      }
+
+      const timeIndex = created_at.indexOf(time)
+      result[time][monitor_name] = timeIndex !== -1 ? avg_delay[timeIndex] : null
+      // Add packet loss data if available
+      if (packetLoss) {
+        result[time][`${monitor_name}_packet_loss`] = timeIndex !== -1 ? packetLoss[timeIndex] : null
+      }
     })
-  }
+  })
+
   return Object.values(result).sort((a, b) => a.created_at - b.created_at)
 }
