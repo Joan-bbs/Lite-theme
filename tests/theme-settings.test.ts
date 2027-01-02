@@ -20,7 +20,7 @@ test("publishes the independent Lite-Theme identity", () => {
   assert.equal(existsSync(new URL("../komari-theme.json", import.meta.url)), false)
   assert.equal(manifest.name, "Lite-Theme")
   assert.equal(manifest.short, "lite-theme")
-  assert.equal(manifest.version, "1.3.7")
+  assert.equal(manifest.version, "1.3.8")
   assert.equal(manifest.version, JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version)
   assert.equal(manifest.author, "Nomi / Joan-bbs")
   assert.equal(manifest.url, "https://github.com/Joan-bbs/Lite-theme")

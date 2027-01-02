@@ -1,3 +1,4 @@
+import { resolveTrafficResetDay } from "@/lib/trafficReset"
 import { SharedClient } from "@/hooks/use-rpc2"
 import { detectCanadianDollarCurrency, detectHongKongDollarCurrency, getStaticCurrencyLabel } from "@/lib/currency-label"
 import { formatBytes } from "@/lib/format"
@@ -446,17 +447,6 @@ export function parseTagMetadata(tags: string): { text: string; currency: string
 // 清洗 tags 用于显示;元标签在此被静默剥离。
 function sanitizeTags(tags: string): string {
   return parseTagMetadata(tags).text
-}
-
-function parseTrafficResetDay(value: unknown): number | undefined {
-  if (value === null || value === undefined || value === "") return undefined
-  const day = Number(value)
-  if (!Number.isInteger(day) || day < 1 || day > 31) return undefined
-  return day
-}
-
-function resolveTrafficResetDay(server: any): number | undefined {
-  return parseTrafficResetDay(server?.traffic_reset_day)
 }
 
 function buildPublicNoteFromNode(server: any, existingPublicNote?: string): string {

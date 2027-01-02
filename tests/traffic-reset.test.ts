@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { daysUntilTrafficReset } from "../src/lib/trafficReset.ts"
+import { daysUntilTrafficReset, resolveTrafficResetDay } from "../src/lib/trafficReset.ts"
 
 test("shows 0 (resetToday) only before today's scheduled reset clock, and next cycle days once reset has passed", () => {
   // Configured reset: 18th at 14:30:00 Asia/Shanghai
@@ -87,4 +87,19 @@ test("uses the plan timezone and restores day 31 after a short month", () => {
   const plan = { resetDay: 31, resetTime: "00:00", resetTimezone: "Asia/Shanghai", resetAt: "2026-02-28T00:00:00+08:00" }
   assert.equal(daysUntilTrafficReset(plan, Date.parse("2026-02-27T23:00:00+08:00")), 1)
   assert.equal(daysUntilTrafficReset(plan, Date.parse(plan.resetAt)), 31)
+})
+
+test("retains the configured UTC day when the compatibility date is already tomorrow", () => {
+  const resetDay = resolveTrafficResetDay({ traffic_reset_plan_day: 15, traffic_reset_day: 16 })
+  const plan = { resetDay, resetTime: "20:00:00", resetTimezone: "UTC", resetAt: "2027-01-15T20:00:00Z" }
+  assert.equal(daysUntilTrafficReset(plan, Date.parse(plan.resetAt) + 1000), 31)
+  assert.equal(resolveTrafficResetDay({ traffic_reset_day: 16 }), 16)
+  assert.equal(resolveTrafficResetDay({ traffic_reset_day: 28, traffic_reset_plan_day: 31 }), 31)
+})
+
+test("alternating time zones do not share calendar parts after formatter reuse", () => {
+  const now = Date.parse("2027-01-15T20:00:00Z")
+  for (const zone of ["UTC", "Asia/Shanghai", "UTC", "Asia/Shanghai"]) {
+    assert.equal(daysUntilTrafficReset({ resetDay: 17, resetTimezone: zone }, now), zone === "UTC" ? 2 : 1)
+  }
 })

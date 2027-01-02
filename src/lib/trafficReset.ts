@@ -16,6 +16,17 @@ interface CalendarClock {
   second: number
 }
 
+function parseTrafficResetDay(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === "") return undefined
+  const day = Number(value)
+  if (!Number.isInteger(day) || day < 1 || day > 31) return undefined
+  return day
+}
+
+export function resolveTrafficResetDay(server: { traffic_reset_plan_day?: unknown; traffic_reset_day?: unknown }): number | undefined {
+  return parseTrafficResetDay(server?.traffic_reset_plan_day) ?? parseTrafficResetDay(server?.traffic_reset_day)
+}
+
 function daysInCalendarMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate()
 }
@@ -50,20 +61,34 @@ function localCalendarClock(date: Date): CalendarClock {
   }
 }
 
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>()
+
+function zoneFormatter(tz: string): Intl.DateTimeFormat {
+  const cached = zoneFormatters.get(tz)
+  if (cached) return cached
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+  if (zoneFormatters.size >= 64) {
+    const oldest = zoneFormatters.keys().next().value
+    if (oldest !== undefined) zoneFormatters.delete(oldest)
+  }
+  zoneFormatters.set(tz, formatter)
+  return formatter
+}
+
 function calendarClockInZone(date: Date, timeZone?: string): CalendarClock {
   const tz = String(timeZone || "").trim()
   if (tz) {
     try {
-      const parts = new Intl.DateTimeFormat("en-CA", {
-        timeZone: tz,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hourCycle: "h23",
-      }).formatToParts(date)
+      const parts = zoneFormatter(tz).formatToParts(date)
       const get = (type: string) => Number(parts.find((item) => item.type === type)?.value ?? NaN)
       const year = get("year")
       const month = get("month")
