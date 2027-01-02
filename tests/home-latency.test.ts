@@ -217,7 +217,7 @@ test("homepage probes render as C-2 telemetry health rails inside a rounded well
   assert.match(css, /\.lite-server-card__quota \{[\s\S]*?border-top:\s*1px solid var\(--card-line\)/)
   assert.match(css, /\.lite-server-card__quality \{[\s\S]*flex:\s*0 0 auto/)
   assert.match(css, /\.lite-server-card__bottom \{[\s\S]*margin-top:\s*auto/)
-  assert.match(api, /entity_ids:\s*entityIds/)
+  assert.equal(api.match(/entity_ids:\s*batch/g)?.length, 2)
   assert.match(api, /max_points:\s*HOME_LATENCY_BUCKET_COUNT/)
   assert.match(card, /h-full/)
   assert.match(home, /items-stretch/)
