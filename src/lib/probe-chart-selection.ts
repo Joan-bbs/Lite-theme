@@ -36,3 +36,8 @@ export function monitorNameForId(records: Array<{ monitor_id: number; monitor_na
   if (initialMonitorId === undefined) return undefined
   return records.find((monitor) => Number(monitor.monitor_id) === Number(initialMonitorId))?.monitor_name
 }
+
+export function taskSelection(names: string[], ids: Map<string, string>, reverse: boolean) {
+  const mapping = reverse ? new Map([...ids].map(([name, id]) => [id, name])) : ids
+  return names.map(key => mapping.get(key)).filter((key): key is string => key !== undefined)
+}

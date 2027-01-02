@@ -284,7 +284,7 @@ test("gracefully degrades 12-bucket bars from summary stats before bucket series
     interval: 60,
   })
   assert.equal(singlePointSteady.length, 12)
-  assert.ok(singlePointSteady.every((item) => item.tone === "green"))
+  assert.ok(singlePointSteady.filter(item => item.tone === "green").length === 1)
 
   const partialWindowWithLoss = buildProbeHealthBuckets({
     latency: 120,
@@ -295,7 +295,7 @@ test("gracefully degrades 12-bucket bars from summary stats before bucket series
     valid: 18,
     interval: 60,
   })
-  assert.equal(partialWindowWithLoss.filter((item) => item.tone === "empty").length, 8)
+  assert.equal(partialWindowWithLoss.filter((item) => item.tone === "empty").length, 11)
   assert.ok(partialWindowWithLoss.some((item) => item.tone === "coral"))
 })
 
@@ -365,4 +365,17 @@ test("two-task probes stack to one per row when a neighbor in the same row alrea
 
   assert.equal(homeProbeShouldStack([2, 4], 0, 1), false)
   assert.equal(homeProbeShouldStack([1, 4], 0, 4), false)
+})
+
+import { homeBatches } from "../src/lib/home-batches.ts"
+test("visitor batch budgets and missing history", async () => {
+  for (const count of [0, 32, 33, 64, 65, 100]) {
+    const ids = Array.from({length: count}, (_,i)=>String(i))
+    const batches = await homeBatches(ids, async batch => batch)
+    assert.ok(batches.every(b=>b.length * 2 <= 64))
+    assert.deepEqual(batches.flat(), ids)
+  }
+  const summary = mapPingStatsToHomeLatency([{entity_id:"a", task_id:"1", latest:4, total:720, loss:1.39}]).a[0]
+  assert.equal(summary.latency,4)
+  assert.ok(buildProbeHealthBuckets(summary).every(b=>b.latency === null && b.packetLoss === null))
 })

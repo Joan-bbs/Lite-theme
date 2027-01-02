@@ -15,7 +15,7 @@ import { retainFocusedTasks, toggleFocusedTask, visibleProbeTasks } from "@/lib/
 import { clampPage, compactPageList, filterTasksByName, pageCount, paginateItems, unionTaskNames } from "@/lib/probe-task-picker"
 import { selectedTaskSampleCount } from "@/lib/probe-samples"
 import { evaluateProbeRouteStatus, pickBestProbeTask } from "@/lib/probe-route"
-import { monitorNameForId, nextActiveCharts } from "@/lib/probe-chart-selection"
+import { monitorNameForId, nextActiveCharts, taskSelection } from "@/lib/probe-chart-selection"
 import { MONITOR_STALE_TIME_MS, monitorQueryKey } from "@/lib/prefetch-monitor"
 import { monitorsFromHomeLatency } from "@/lib/ping-display"
 import { readDefaultProbeChartHours, readRefreshSeconds, readThemeBoolean, pauseHiddenRefresh } from "@/lib/theme-config"
@@ -219,6 +219,7 @@ export function NetworkChart({ server_id, show, initialMonitorId }: { server_id:
 
   return (
     <NetworkChartClient
+      taskIds={new Map(monitorRecords.map(row => [row.monitor_name, String(row.monitor_id)]))}
       chartDataKey={chartDataKey}
       chartConfig={initChartConfig}
       chartData={transformedData}
@@ -240,6 +241,7 @@ export function NetworkChart({ server_id, show, initialMonitorId }: { server_id:
 }
 
 export const NetworkChartClient = React.memo(function NetworkChart({
+  taskIds,
   chartDataKey,
   chartConfig,
   chartData,
@@ -257,6 +259,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
   onHoursChange,
   onRetry,
 }: {
+  taskIds: Map<string, string>
   chartDataKey: string[]
   chartConfig: ChartConfig
   chartData: ServerMonitorChart
@@ -283,7 +286,9 @@ export const NetworkChartClient = React.memo(function NetworkChart({
 
   const forcePeakCutEnabled = (window.ForcePeakCutEnabled as boolean) ?? false
 
-  const [activeCharts, setActiveCharts] = React.useState<string[]>(() => (initialChart ? [initialChart] : []))
+  const [selectedIds, setSelectedIds] = React.useState<string[]>([])
+  const activeCharts = useMemo(() => taskSelection(selectedIds, taskIds, true), [selectedIds, taskIds])
+  const setActiveCharts = useCallback((names: string[]) => setSelectedIds(taskSelection(names, taskIds, false)), [taskIds])
   const [pickerOpen, setPickerOpen] = React.useState(false)
   const [pickerAnchor, setPickerAnchor] = React.useState<HTMLElement | null>(null)
   const [draftCharts, setDraftCharts] = React.useState<string[]>([])
@@ -300,17 +305,17 @@ export const NetworkChartClient = React.memo(function NetworkChart({
 
   React.useEffect(() => {
     const next = nextActiveCharts({
-      chartDataKey,
-      initialChart,
+      chartDataKey: taskSelection(chartDataKey, taskIds, false),
+      initialChart: initialChart ? taskIds.get(initialChart) : undefined,
       initializedSignature: initializedChartKeys.current,
       appliedInitial: appliedInitialChart.current,
-      previous: activeChartsRef.current,
+      previous: selectedIds,
     })
     if (next.skip) return
     initializedChartKeys.current = next.signature
     appliedInitialChart.current = next.appliedInitial
-    setActiveCharts(next.charts)
-  }, [chartDataKey, initialChart])
+    setSelectedIds(next.charts)
+  }, [chartDataKey, initialChart, taskIds, selectedIds])
 
   const visibleCharts = useMemo(
     () => visibleProbeTasks(activeCharts, focusedTasks),
@@ -331,7 +336,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
     })
   }, [])
 
-  const selectAllCharts = useCallback(() => setActiveCharts([...chartDataKey]), [chartDataKey])
+  const selectAllCharts = useCallback(() => setActiveCharts([...chartDataKey]), [chartDataKey, setActiveCharts])
 
   const openPicker = useCallback((anchor?: HTMLElement | null) => {
     setDraftCharts([...activeChartsRef.current])
@@ -355,7 +360,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
     }
     setTablePage(1)
     closePicker()
-  }, [chartDataKey, closePicker, draftCharts, selectAllCharts])
+  }, [chartDataKey, closePicker, draftCharts, selectAllCharts, setActiveCharts])
 
   const getColorByIndex = useCallback(
     (chart: string) => {

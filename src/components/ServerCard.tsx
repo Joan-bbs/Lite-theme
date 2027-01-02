@@ -1,3 +1,4 @@
+import { useWebSocketContext } from "@/hooks/use-websocket-context"
 import ServerFlag from "@/components/ServerFlag"
 import ServerLatencySummary from "@/components/ServerLatencySummary"
 import TrafficBar from "@/components/TrafficBar"
@@ -75,6 +76,7 @@ export default function ServerCard({
     (priority: boolean) => prefetchServerMonitor(queryClient, serverInfo.id, { priority }),
     [queryClient, serverInfo.id],
   )
+  const { connected } = useWebSocketContext()
   const info = formatLiteInfo(now, serverInfo)
   const parsedData = parsePublicNote(info.public_note)
   const systemName = info.platform.includes("Windows") ? "Windows" : GetOsName(info.platform)
@@ -94,7 +96,7 @@ export default function ServerCard({
     <article
       role="link"
       tabIndex={0}
-      data-online={info.online ? "true" : "false"}
+      data-online={connected && info.online ? "true" : "false"}
       data-probe-window={showProbeWindow ? "true" : "false"}
       onClick={openDetail}
       onKeyDown={(event) => {
@@ -115,9 +117,9 @@ export default function ServerCard({
                 {systemName} · {info.arch || "--"}
               </span>
             </span>
-            <span className={cn("lite-server-card__status inline-flex shrink-0 items-center gap-1.5 self-start", info.online ? "lite-server-card__status--online" : "lite-server-card__status--offline")}>
-              <i className={cn("size-[5px] rounded-full", info.online ? "bg-[var(--card-green)]" : "bg-[var(--card-danger)]")} />
-              {info.online ? t("online") : t("offline")}
+            <span className={cn("lite-server-card__status inline-flex shrink-0 items-center gap-1.5 self-start", !connected ? "opacity-70" : info.online ? "lite-server-card__status--online" : "lite-server-card__status--offline")}>
+              <i className={cn("size-[5px] rounded-full", !connected ? "bg-current" : info.online ? "bg-[var(--card-green)]" : "bg-[var(--card-danger)]")} />
+              {!connected ? t("statusStale") : info.online ? t("online") : t("offline")}
             </span>
           </div>
           <div className="lite-server-card__rates">

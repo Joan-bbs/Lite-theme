@@ -1,3 +1,4 @@
+import { useWebSocketContext } from "@/hooks/use-websocket-context"
 import { useStatus } from "@/hooks/use-status"
 import TrafficSpeedTooltip, { TrafficHoverDots } from "@/components/TrafficSpeedTooltip"
 import { formatBytes, formatClockTime, formatSpeed, splitFormattedMeasure } from "@/lib/format"
@@ -160,14 +161,15 @@ export default function ServerOverview({ online, offline, total, up, down, upSpe
   const upSpeedText = formatSpeed(upSpeed)
   const downSpeedText = formatSpeed(downSpeed)
   const greeting = t(greetingKey(now))
-  const statusLabel = total === 0
+  const { connected } = useWebSocketContext()
+  const statusLabel = !connected ? t("statusStale") : total === 0
     ? t("serverOverview.noServers")
     : online === 0
       ? t("serverOverview.allOffline")
       : offline === 0
         ? t("serverOverview.allOnline")
         : t("serverOverview.someOffline")
-  const statusTone = total === 0 ? "muted" : online === 0 ? "warn" : offline === 0 ? "ok" : "warn"
+  const statusTone = !connected || total === 0 ? "muted" : online === 0 ? "warn" : offline === 0 ? "ok" : "warn"
 
   const filterOnline = () => setStatus(status === "online" ? "all" : "online")
   const filterOffline = () => {
@@ -234,7 +236,7 @@ export default function ServerOverview({ online, offline, total, up, down, upSpe
         </article>
         <article>
           <span>{t("serverOverview.liveBandwidth")}</span>
-          <Measure text={liveSpeed} />
+          <Measure text={connected ? liveSpeed : "--"} />
           <p>{t("serverOverview.upPlusDown")}</p>
         </article>
         <article>
@@ -270,11 +272,11 @@ export default function ServerOverview({ online, offline, total, up, down, upSpe
         <div className="lite-home-overview__speeds">
           <div>
             <span className="lite-home-overview__dir lite-home-overview__dir--up"><i>↑</i> {t("serverOverview.uploadShort")}</span>
-            <Measure text={upSpeedText} />
+            <Measure text={connected ? upSpeedText : "--"} />
           </div>
           <div>
             <span className="lite-home-overview__dir lite-home-overview__dir--down"><i>↓</i> {t("serverOverview.downloadShort")}</span>
-            <Measure text={downSpeedText} />
+            <Measure text={connected ? downSpeedText : "--"} />
           </div>
         </div>
         <DualTrafficChart samples={trafficSamples} height={65} />
@@ -284,17 +286,17 @@ export default function ServerOverview({ online, offline, total, up, down, upSpe
         <article className="lite-home-overview__live">
           <header>
             <span>{t("serverOverview.liveBandwidth")}</span>
-            <span className="lite-home-overview__live-total"><Measure text={liveSpeed} /></span>
+            <span className="lite-home-overview__live-total"><Measure text={connected ? liveSpeed : "--"} /></span>
             <span className="lite-home-overview__period">{windowLabel}</span>
           </header>
           <div className="lite-home-overview__speeds lite-home-overview__speeds--desk">
             <div>
               <span className="lite-home-overview__dir lite-home-overview__dir--up"><i>↑</i>{t("serverOverview.uploadShort")}</span>
-              <Measure text={upSpeedText} />
+              <Measure text={connected ? upSpeedText : "--"} />
             </div>
             <div>
               <span className="lite-home-overview__dir lite-home-overview__dir--down"><i>↓</i>{t("serverOverview.downloadShort")}</span>
-              <Measure text={downSpeedText} />
+              <Measure text={connected ? downSpeedText : "--"} />
             </div>
           </div>
           <DualTrafficChart samples={trafficSamples} height={92} />

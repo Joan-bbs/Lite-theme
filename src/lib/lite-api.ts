@@ -1,3 +1,4 @@
+import { homeBatches } from "./home-batches"
 import { SharedClient } from "@/hooks/use-rpc2"
 import { MonitorResponse, ServerGroupResponse, SettingResponse } from "@/types/lite-api"
 
@@ -449,11 +450,11 @@ async function fetchHomeBucketSeries(entityIds: string[]): Promise<{ endMs: numb
   }
 
   try {
-    const result = await SharedClient().call<Record<string, unknown>, LiteMetricResponse>(
+    const batches = await homeBatches(entityIds, batch => SharedClient().call<Record<string, unknown>, LiteMetricResponse>(
       "public:queryMetrics",
       {
         metric_keys: [PING_LATENCY_METRIC, PING_LOSS_METRIC],
-        entity_ids: entityIds,
+        entity_ids: batch,
         hours: HOME_LATENCY_WINDOW_HOURS,
         downsample: true,
         max_points: HOME_LATENCY_BUCKET_COUNT,
@@ -461,15 +462,15 @@ async function fetchHomeBucketSeries(entityIds: string[]): Promise<{ endMs: numb
         fill_empty: false,
       },
       { timeout: 15000 },
-    )
-    const series = Array.isArray(result?.series) ? result.series.filter((item) => item.entity_id) : []
-    const parsedEnd = Date.parse(result?.end || "")
+    ))
+    const series = batches.flatMap(r => Array.isArray(r?.series) ? r.series.filter(item => item.entity_id) : [])
+    const parsedEnd = Date.parse(batches[0]?.end || "")
     const endMs = Number.isFinite(parsedEnd) ? parsedEnd : null
     homeBucketSeriesCache = { key, savedAt: Date.now(), endMs, series }
     return { endMs, series }
   } catch (error) {
     if (isRpcAuthLossError(error)) throw error
-    if (homeBucketSeriesCache && homeBucketSeriesCache.key === key) {
+    if (homeBucketSeriesCache && homeBucketSeriesCache.key === key && Date.now() - homeBucketSeriesCache.savedAt < 60000) {
       return { endMs: homeBucketSeriesCache.endMs, series: homeBucketSeriesCache.series }
     }
     return { endMs: null, series: [] }
@@ -481,20 +482,20 @@ export async function fetchHomeLatency(entityIds: string[]): Promise<HomeLatency
   if (uniqueEntityIds.length === 0) return {}
 
   const [statsResult, bucketData, tasks] = await Promise.all([
-    SharedClient().call<Record<string, unknown>, PublicPingMetricStatsResponse>(
+    homeBatches(uniqueEntityIds, batch => SharedClient().call<Record<string, unknown>, PublicPingMetricStatsResponse>(
       "public:getPingMetricStats",
       {
-        entity_ids: uniqueEntityIds,
+        entity_ids: batch,
         hours: HOME_LATENCY_WINDOW_HOURS,
         max_points: HOME_LATENCY_BUCKET_COUNT,
       },
       { timeout: 15000 },
-    ),
+    )),
     fetchHomeBucketSeries(uniqueEntityIds),
     fetchPublicPingTasks(),
   ])
 
-  const statsByServer = mapPingStatsToHomeLatency(statsResult?.stats || [], tasks)
+  const statsByServer = mapPingStatsToHomeLatency(statsResult.flatMap(r => r?.stats || []), tasks)
   const samples = homeLatencySamplesFromMetricSeries(bucketData.series, tasks)
   const bucketsByServer =
     samples.length > 0

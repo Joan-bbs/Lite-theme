@@ -18,6 +18,7 @@ function systemName(platform: string) {
 }
 
 function ServerJumpMenu({ currentId, servers, now, keepNetwork }: { currentId: number; servers: LiteServer[]; now: number; keepNetwork: boolean }) {
+  const { connected } = useWebSocketContext()
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
@@ -77,8 +78,8 @@ function ServerJumpMenu({ currentId, servers, now, keepNetwork }: { currentId: n
               </span>
               <ServerFlag country_code={server.country_code} />
               <ListItemText primary={server.name} slotProps={{ primary: { noWrap: true, sx: { fontSize: 13, fontWeight: 500 } } }} />
-              <span className={cn("shrink-0 text-[10px] font-medium", server.online ? "text-[#118D57] dark:text-[#61C8A5]" : "text-[#B71D18] dark:text-[#F18C84]")}>
-                {server.online ? t("online") : t("offline")}
+              <span className={cn("shrink-0 text-[10px] font-medium", !connected ? "opacity-70" : server.online ? "text-[#118D57] dark:text-[#61C8A5]" : "text-[#B71D18] dark:text-[#F18C84]")}>
+                {!connected ? t("statusStale") : server.online ? t("online") : t("offline")}
               </span>
             </MenuItem>
           )
@@ -89,12 +90,13 @@ function ServerJumpMenu({ currentId, servers, now, keepNetwork }: { currentId: n
 }
 
 function StatusActions({ online }: { online: boolean }) {
+  const { connected } = useWebSocketContext()
   const { t } = useTranslation()
   return (
     <div className="lite-server-head__actions">
-      <span className={cn("lite-server-head__status", online ? "is-online" : "is-offline")}>
+      <span className={cn("lite-server-head__status", !connected ? "opacity-70" : online ? "is-online" : "is-offline")}>
         <i />
-        <span>{online ? t("online") : t("offline")}</span>
+        <span>{!connected ? t("statusStale") : online ? t("online") : t("offline")}</span>
       </span>
       <button
         type="button"

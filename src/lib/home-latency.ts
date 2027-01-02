@@ -42,7 +42,7 @@ interface TaskBuckets {
 
 const MINUTE_MS = 60_000
 const HOME_BUCKET_MS = 5 * MINUTE_MS
-const HOME_LATENCY_CACHE_KEY = "lite-home-latency-v2"
+const HOME_LATENCY_CACHE_KEY = "lite-home-latency-v3"
 const HOME_LATENCY_CACHE_MAX_AGE_MS = 5 * MINUTE_MS
 export const HOME_LATENCY_WINDOW_HOURS = 1
 export const HOME_LATENCY_BUCKET_COUNT = 12
@@ -154,64 +154,13 @@ function rawBucketsFromSummary(
   const lossHistory = Array.isArray(summary.packetLossHistory) ? summary.packetLossHistory : []
   const historyLen = Math.max(latencyHistory.length, lossHistory.length)
 
-  if (historyLen >= 2) {
-    const raw = Array.from({ length: historyLen }, (_, idx) => ({
-      latency: finiteNonNegativeOrNull(latencyHistory[idx] ?? null),
-      packetLoss: finiteNonNegativeOrNull(lossHistory[idx] ?? null),
-    }))
-    if (raw.length >= bucketCount) return raw.slice(raw.length - bucketCount)
-    const padCount = bucketCount - raw.length
-    return [
-      ...Array.from({ length: padCount }, () => ({ latency: null, packetLoss: null })),
-      ...raw,
-    ]
-  }
-
-  const total = finiteOrNull(summary.total)
-  const valid = finiteOrNull(summary.valid)
-  const latency = finiteNonNegativeOrNull(summary.latency)
-  const packetLoss = finiteNonNegativeOrNull(summary.packetLoss)
-  const hasSamples =
-    total !== null
-      ? total > 0
-      : valid !== null
-        ? valid > 0
-        : latency !== null || packetLoss !== null
-
-  if (!hasSamples) {
-    return Array.from({ length: bucketCount }, () => ({ latency: null, packetLoss: null }))
-  }
-
-  const interval = finiteOrNull(summary.interval)
-  let activeCount = bucketCount
-  if (total !== null && total > 0 && interval !== null && interval > 0) {
-    const expected = Math.max(1, Math.floor((HOME_LATENCY_WINDOW_HOURS * 3600) / interval))
-    if (total < expected * 0.85) {
-      activeCount = Math.max(1, Math.min(bucketCount, Math.round((total / expected) * bucketCount)))
+  // A summary has no timestamp for a loss. Never manufacture a timeline.
+  return Array.from({ length: bucketCount }, (_, i) => {
+    const index = historyLen - bucketCount + i
+    return {
+      latency: finiteNonNegativeOrNull(latencyHistory[index] ?? null),
+      packetLoss: finiteNonNegativeOrNull(lossHistory[index] ?? null),
     }
-  }
-
-  const loss = packetLoss ?? 0
-  const lossBuckets = loss > 0 ? Math.max(1, Math.min(activeCount, Math.round((loss / 100) * activeCount))) : 0
-  const emptyPrefix = bucketCount - activeCount
-
-  return Array.from({ length: bucketCount }, (_, idx) => {
-    if (idx < emptyPrefix) return { latency: null, packetLoss: null }
-    const activeIdx = idx - emptyPrefix
-    const isLossBucket =
-      lossBuckets > 0 &&
-      Math.floor(((activeIdx + 1) * lossBuckets) / activeCount) > Math.floor((activeIdx * lossBuckets) / activeCount)
-    if (!isLossBucket) {
-      return { latency, packetLoss: 0 }
-    }
-    const bucketLoss = loss >= 100 ? 100 : loss > 5 ? Math.max(loss, 5.1) : loss
-    const spikeLatency =
-      bucketLoss >= 100
-        ? null
-        : latency !== null
-          ? Math.max(latency * 1.18, latency + 12)
-          : null
-    return { latency: spikeLatency, packetLoss: bucketLoss }
   })
 }
 
@@ -450,8 +399,8 @@ export function mapPingStatsToHomeLatency(stats: PingStatForHome[], tasks: Array
       taskName: stat.name || taskNames.get(taskId) || `Task ${taskId}`,
       latency,
       packetLoss,
-      latencyHistory: [latency],
-      packetLossHistory: [packetLoss],
+      latencyHistory: [],
+      packetLossHistory: [],
       updatedAt: hasSamples ? Date.now() : null,
       total,
       valid,

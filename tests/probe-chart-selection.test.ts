@@ -51,3 +51,14 @@ test("reordering and new tasks preserve manual filters", () => {
   assert.deepEqual(nextActiveCharts({chartDataKey, initializedSignature, previous:["A"]}).charts, ["A"])
   assert.deepEqual(nextActiveCharts({chartDataKey, initializedSignature, previous:["A","B","C"]}).charts, chartDataKey)
 })
+
+import { taskSelection } from "../src/lib/probe-chart-selection.ts"
+import { probeIsCurrent } from "../src/lib/chart-samples.ts"
+test("duplicate and renamed labels preserve selection by ID", () => {
+  const before = new Map([["A","1"],["B","2"]])
+  const after = new Map([["A #1","1"],["B","2"],["A #3","3"]])
+  const selected = taskSelection(["A"],before,false)
+  const state = nextActiveCharts({chartDataKey:[...after.values()], previous:selected, initializedSignature:"1\u00002"})
+  assert.deepEqual(taskSelection(state.charts,after,true),["A #1"])
+  assert.equal(probeIsCurrent(13000,10000,5),false)
+})

@@ -41,5 +41,5 @@ export function freshReport(online: boolean, lastActive: string, now: number, wi
 export function probeIsCurrent(last: number | undefined, now: number, interval?: number | null, bucketMs = 0) {
   if (last == null || !Number.isFinite(last)) return false
   const period = interval && interval > 0 ? interval * 1000 : 60_000
-  return now - last <= bucketMs + Math.max(15_000, 3 * period)
+  return last <= now && now - last <= bucketMs + Math.max(15_000, 3 * period)
 }
