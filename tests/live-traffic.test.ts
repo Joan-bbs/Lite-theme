@@ -66,3 +66,12 @@ test("isolates server detail live-traffic curves from global homepage traffic an
   assert.match(detailChart, /recordServerTraffic\(/)
   assert.doesNotMatch(detailChart, /recordHomeTraffic/)
 })
+
+test("subsecond updates grow the curve and preserve earlier snapshots", () => {
+  resetHomeTraffic()
+  const original = recordHomeTraffic(1, 2, 10000)
+  for (let i = 1; i < 10; i++) recordHomeTraffic(i, i, 10000 + 200 * i)
+  const latest = recordHomeTraffic(10, 10, 12000)
+  assert.equal(latest.length, 4)
+  assert.deepEqual(original.at(-1), { t: 10000, up: 1, down: 2 })
+})
