@@ -82,3 +82,9 @@ test("wires traffic_reset_at and server clock into TrafficBar", () => {
   assert.match(card, /resetAt=\{info\.traffic_reset_at\}/)
   assert.match(bar, /daysUntilTrafficReset/)
 })
+
+test("uses the plan timezone and restores day 31 after a short month", () => {
+  const plan = { resetDay: 31, resetTime: "00:00", resetTimezone: "Asia/Shanghai", resetAt: "2026-02-28T00:00:00+08:00" }
+  assert.equal(daysUntilTrafficReset(plan, Date.parse("2026-02-27T23:00:00+08:00")), 1)
+  assert.equal(daysUntilTrafficReset(plan, Date.parse(plan.resetAt)), 31)
+})

@@ -24,9 +24,8 @@ function appendTrafficSample(bucket: TrafficSample[], upSpeed: number, downSpeed
     return bucket.slice()
   }
   if (now - last.t < MIN_SAMPLE_GAP_MS) {
-    last.up = upSpeed
-    last.down = downSpeed
-    last.t = now
+    // Keep the sampling interval anchored and prior snapshots immutable.
+    bucket[bucket.length - 1] = { t: last.t, up: upSpeed, down: downSpeed }
     return bucket.slice()
   }
   bucket.push({ t: now, up: upSpeed, down: downSpeed })

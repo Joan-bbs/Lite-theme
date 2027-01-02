@@ -137,17 +137,20 @@ export function daysUntilTrafficReset(
 
   const resetAtRaw = String(schedule.resetAt || "").trim()
   const parsedResetAt = resetAtRaw ? Date.parse(resetAtRaw) : NaN
-  if (Number.isFinite(parsedResetAt)) {
-    const nextResetDate =
-      parsedResetAt > nowMs ? new Date(parsedResetAt) : advanceLocalInstantByMonths(parsedResetAt, nowMs)
-    return calendarDayDiff(localCalendarClock(nowDate), localCalendarClock(nextResetDate))
+  const resetDay = schedule.resetDay
+  const zone = schedule.resetTimezone
+  const current = calendarClockInZone(nowDate, zone)
+  if (parsedResetAt > nowMs) {
+    return calendarDayDiff(current, calendarClockInZone(new Date(parsedResetAt), zone))
   }
 
-  const resetDay = schedule.resetDay
-  if (!Number.isInteger(resetDay) || !resetDay || resetDay < 1 || resetDay > 31) return undefined
+  // A cached February boundary may represent a plan for the 29th, 30th or 31st.
+  if (!Number.isInteger(resetDay) || !resetDay || resetDay < 1 || resetDay > 31) {
+    if (!Number.isFinite(parsedResetAt)) return undefined
+    return calendarDayDiff(current, calendarClockInZone(advanceLocalInstantByMonths(parsedResetAt, nowMs), zone))
+  }
 
   const clock = parseResetClock(schedule.resetTime)
-  const current = calendarClockInZone(nowDate, schedule.resetTimezone)
   const thisMonthDay = Math.min(resetDay, daysInCalendarMonth(current.year, current.month))
 
   if (isBeforeBoundary(current, thisMonthDay, clock)) {
