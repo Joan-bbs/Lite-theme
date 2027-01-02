@@ -1,0 +1,30 @@
+name: Publish v1.3.6-rebuild.1 independent rebuild
+on:
+  push:
+    paths: ['.github/workflows/independent-rebuild.yml']
+    branches: ["release/v1.3.6-rebuild.1"]
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'Joan-bbs/Lite-theme'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          npm ci
+          npm test
+          npm run build
+          zip -qr Lite-theme.zip dist preview.png Lite-theme.json
+          unzip -tq Lite-theme.zip
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file=Lite-theme.zip
+          sha256sum "$file" > SHA256SUMS
+          gh release create v1.3.6-rebuild.1 "$file" SHA256SUMS --target "$GITHUB_SHA" --prerelease --latest=false --title "Lite-theme v1.3.6-rebuild.1" --notes "独立修复版，基于 v1.3.6。修复流量重置时区、月末日期与高频实时曲线。不包含更高版本的修复。"
