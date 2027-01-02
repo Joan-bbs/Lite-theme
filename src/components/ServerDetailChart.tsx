@@ -1,3 +1,4 @@
+import { freshReport } from "@/lib/chart-samples"
 import { readRefreshSeconds, readThemeBoolean, pauseHiddenRefresh } from "@/lib/theme-config"
 import HistoryTimePills from "@/components/HistoryTimePills"
 import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
@@ -285,10 +286,8 @@ export default function ServerDetailChart({ server_id, show = true }: { server_i
     if (server && websocketData) {
       const info = formatLiteInfo(websocketData.now, server)
       const latest = points.at(-1)
-      const live = hours === LIVE_HOURS
-      const stamp = live ? Date.parse(server.last_active || "") : websocketData.now
-      const fresh = !live || (info.online && stamp >= websocketData.now - LIVE_HOURS * 3600000)
-      if (fresh && (!latest || latest.timeStamp < stamp)) {
+      const stamp = freshReport(info.online, server.last_active || "", websocketData.now, LIVE_HOURS * 3600000)
+      if (stamp !== null && (!latest || latest.timeStamp < stamp)) {
         points.push({
           timeStamp: stamp,
           cpu: info.cpu,

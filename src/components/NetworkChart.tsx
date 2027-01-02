@@ -1,5 +1,6 @@
 "use client"
 
+import { chartMonitors, probeLoss } from "@/lib/chart-samples"
 import FitTaskChips from "@/components/FitTaskChips"
 import HistoryTimePills from "@/components/HistoryTimePills"
 import NetworkTaskPicker from "@/components/NetworkTaskPicker"
@@ -50,62 +51,7 @@ interface ResultItem {
   [key: string]: number | null
 }
 
-/**
- * Helper method to calculate packet loss from delay data
- */
-const calculatePacketLoss = (delays: Array<number | null>): number[] => {
-  if (!delays || delays.length === 0) return []
 
-  const packetLossRates: number[] = []
-  const windowSize = Math.min(10, Math.max(3, Math.floor(delays.length / 10)))
-  const timeoutThreshold = 3000
-  const extremeDelayThreshold = 10000
-
-  for (let i = 0; i < delays.length; i++) {
-    const currentDelay = delays[i]
-    let lossRate = 0
-
-    if (currentDelay === 0 || currentDelay === null || currentDelay === undefined) {
-      lossRate = 100
-    } else if (currentDelay >= extremeDelayThreshold) {
-      lossRate = Math.min(95, 60 + (currentDelay - extremeDelayThreshold) / 1000)
-    } else if (currentDelay >= timeoutThreshold) {
-      lossRate = Math.min(50, (currentDelay - timeoutThreshold) / 200)
-    } else {
-      const start = Math.max(0, i - Math.floor(windowSize / 2))
-      const end = Math.min(delays.length, i + Math.ceil(windowSize / 2))
-      const windowDelays = delays.slice(start, end).filter((delay): delay is number => delay !== null && delay > 0)
-
-      if (windowDelays.length > 2) {
-        const mean = windowDelays.reduce((sum, d) => sum + d, 0) / windowDelays.length
-        const variance = windowDelays.reduce((sum, d) => sum + (d - mean) ** 2, 0) / windowDelays.length
-        const standardDeviation = Math.sqrt(variance)
-        const coefficientOfVariation = standardDeviation / mean
-
-        if (coefficientOfVariation > 0.8) {
-          lossRate = Math.min(25, coefficientOfVariation * 15)
-        } else if (coefficientOfVariation > 0.5) {
-          lossRate = Math.min(10, coefficientOfVariation * 8)
-        } else if (coefficientOfVariation > 0.3) {
-          lossRate = Math.min(5, coefficientOfVariation * 5)
-        }
-
-        if (currentDelay > mean * 2.5) {
-          lossRate += Math.min(15, (currentDelay / mean - 2.5) * 10)
-        }
-      }
-    }
-
-    if (i > 0) {
-      const alpha = 0.3
-      lossRate = alpha * lossRate + (1 - alpha) * packetLossRates[i - 1]
-    }
-
-    packetLossRates.push(Math.max(0, Math.min(100, lossRate)))
-  }
-
-  return packetLossRates.map((rate) => Number(rate.toFixed(2)))
-}
 
 type MonitorPoint = ServerMonitorChart[string][number]
 
@@ -221,14 +167,14 @@ export function NetworkChart({ server_id, show, initialMonitorId }: { server_id:
     queryKey: monitorQueryKey(server_id, hours),
     queryFn: () => fetchMonitor(server_id, hours),
     placeholderData: hours === LIVE_HOURS ? undefined : (previous) => previous ?? homePlaceholder,
-    enabled: true,
+    enabled: show,
     refetchOnWindowFocus: show && pauseHiddenRefresh() ? "always" : false,
     refetchIntervalInBackground: !pauseHiddenRefresh(),
     refetchInterval: show ? historyRefetchMs(hours, readRefreshSeconds("NetworkRefreshSeconds"), readThemeBoolean("SmartHistoryRefresh", true)) : false,
     staleTime: hours === LIVE_HOURS ? 0 : MONITOR_STALE_TIME_MS,
   })
 
-  const monitorRecords = monitorData?.data || []
+  const monitorRecords = useMemo(() => chartMonitors(monitorData?.data ?? []), [monitorData])
   const hasTasks = monitorRecords.length > 0
   const hasSamples = monitorRecords.some((monitor) => monitor.created_at.length > 0)
   const waitingForChart = isFetching && !hasSamples
@@ -344,7 +290,7 @@ export const NetworkChartClient = React.memo(function NetworkChart({
   const appliedInitialChart = React.useRef<string | undefined>(undefined)
   const activeChartsRef = React.useRef<string[]>([])
   activeChartsRef.current = activeCharts
-  const isPeakEnabled = forcePeakCutEnabled
+  const isPeakEnabled = hours !== LIVE_HOURS && forcePeakCutEnabled
 
   React.useEffect(() => {
     const next = nextActiveCharts({
@@ -1164,14 +1110,12 @@ const transformData = (data: LiteMonitor[]) => {
       monitorData[monitorName] = []
     }
 
-    // Calculate packet loss from delay data if not provided
-    const packetLoss = item.packet_loss || calculatePacketLoss(item.avg_delay)
 
     for (let i = 0; i < item.created_at.length; i++) {
       monitorData[monitorName].push({
         created_at: item.created_at[i],
         avg_delay: item.avg_delay[i],
-        packet_loss: packetLoss[i],
+        packet_loss: probeLoss(item, i),
         sample_count: item.sample_count?.[i],
         lost: item.lost?.[i],
       })
@@ -1184,32 +1128,12 @@ const transformData = (data: LiteMonitor[]) => {
 const formatData = (rawData: LiteMonitor[]) => {
   const result: { [time: number]: ResultItem } = {}
 
-  const allTimes = new Set<number>()
-  rawData.forEach((item) => {
-    item.created_at.forEach((time) => allTimes.add(time))
-  })
-
-  const allTimeArray = Array.from(allTimes).sort((a, b) => a - b)
-
-  rawData.forEach((item) => {
-    const { monitor_name, created_at, avg_delay } = item
-
-    // Calculate packet loss if not provided
-    const packetLoss = item.packet_loss || calculatePacketLoss(avg_delay)
-
-    allTimeArray.forEach((time) => {
-      if (!result[time]) {
-        result[time] = { created_at: time }
-      }
-
-      const timeIndex = created_at.indexOf(time)
-      result[time][monitor_name] = timeIndex !== -1 ? avg_delay[timeIndex] : null
-      // Add packet loss data if available
-      if (packetLoss) {
-        result[time][`${monitor_name}_packet_loss`] = timeIndex !== -1 ? packetLoss[timeIndex] : null
-      }
+  for (const item of rawData) {
+    item.created_at.forEach((time, i) => {
+      const row = result[time] ??= { created_at: time }
+      row[item.monitor_name] = item.avg_delay[i] ?? null
+      row[item.monitor_name + "_packet_loss"] = probeLoss(item, i) ?? null
     })
-  })
-
+  }
   return Object.values(result).sort((a, b) => a.created_at - b.created_at)
 }
